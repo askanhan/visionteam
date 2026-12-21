@@ -3,70 +3,188 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Vision Team: agenda, aanmeldingen en teamchat voor je praktijk</title>
-<meta name="description" content="Vision Team is een eenvoudige app voor groepspraktijken: kamers reserveren, aanmeldingen verdelen en samenwerken in een teamchat. Een initiatief van Vision Tree.">
-<meta name="theme-color" content="#2f4fa2">
+<title>Vision Team: het kamerbord van je groepspraktijk</title>
+<meta name="description" content="Vision Team is een eenvoudige app voor groepspraktijken: kamers reserveren per ochtend, namiddag en avond, aanmeldingen verdelen en samenwerken in een teamchat. Een initiatief van Vision Tree in Brussel.">
+<meta name="theme-color" content="#2c3620">
 <link rel="icon" type="image/png" href="img/favicon.png">
-<style>
-@font-face{font-family:Nunito;font-weight:400;font-display:swap;src:url(fonts/nunito-latin-400-normal.woff2) format('woff2')}
-@font-face{font-family:Nunito;font-weight:700;font-display:swap;src:url(fonts/nunito-latin-700-normal.woff2) format('woff2')}
-@font-face{font-family:Nunito;font-weight:800;font-display:swap;src:url(fonts/nunito-latin-800-normal.woff2) format('woff2')}
-:root{--pri:#2f4fa2;--pri-d:#243d80;--tint:#e8eefb;--bg:#f4f6fb;--ink:#1e294a;--mute:#5e6a8c;--acc:#e0743a}
-*{box-sizing:border-box}
-body{margin:0;font:17px/1.6 Nunito,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
-a{color:var(--pri)}
-.wrap{max-width:980px;margin:0 auto;padding:0 22px}
-header{padding:22px 0}
-header img{height:52px;width:auto}
-.hero{padding:40px 0 56px}
-h1{font-size:clamp(32px,6vw,52px);line-height:1.08;margin:0 0 18px;font-weight:800;letter-spacing:-.01em;max-width:15ch}
-.lead{font-size:20px;color:var(--mute);max-width:56ch;margin:0 0 30px}
-.cta{display:flex;flex-wrap:wrap;gap:12px}
-.btn{display:inline-flex;align-items:center;min-height:52px;padding:0 24px;border-radius:12px;font-weight:800;text-decoration:none;background:var(--pri);color:#fff}
-.btn:hover{background:var(--pri-d)}
-.btn.ghost{background:#fff;color:var(--pri);box-shadow:inset 0 0 0 2px var(--tint)}
-.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));padding-bottom:56px}
-.card{background:#fff;border-radius:16px;padding:24px;box-shadow:0 1px 2px rgba(30,41,74,.05),0 6px 20px rgba(30,41,74,.06)}
-.card h2{font-size:20px;margin:0 0 8px}
-.card p{margin:0;color:var(--mute)}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--acc);margin-right:8px}
-.band{background:#fff;padding:44px 0}
-.band h2{margin:0 0 10px;font-size:26px}
-.band ul{margin:0;padding-left:20px;color:var(--mute)}
-.band li{margin:4px 0}
-footer{padding:30px 0 40px;color:var(--mute);font-size:15px}
-</style>
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preload" href="fonts/rokkitt-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/literata-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css?v={{V}}">
 </head>
 <body>
-<header><div class="wrap"><img src="img/logo.png" alt="Vision Team by Vision Tree" width="320" height="88"></div></header>
 
-<main>
-<section class="hero"><div class="wrap">
-  <h1>Je praktijk, je team, één eenvoudige app.</h1>
-  <p class="lead">Kamers reserveren, aanmeldingen verdelen en samenwerken in een teamchat. Gemaakt voor kleine en middelgrote groepspraktijken, in jullie eigen naam en kleuren.</p>
-  <div class="cta">
-    <a class="btn" href="https://demo.visionteam.be">Probeer de demo</a>
-    <a class="btn ghost" href="https://visiontree.be">Contact opnemen</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 100 100">
+    <rect width="100" height="100" rx="20" fill="var(--m-bg)"/>
+    <rect x="20" y="20" width="17" height="17" rx="3" fill="var(--m-on)"/><rect x="41.5" y="20" width="17" height="17" rx="3" fill="var(--m-off)"/><rect x="63" y="20" width="17" height="17" rx="3" fill="var(--m-on)"/>
+    <rect x="20" y="41.5" width="17" height="17" rx="3" fill="var(--m-on)"/><rect x="41.5" y="41.5" width="17" height="17" rx="3" fill="var(--m-off)"/><rect x="63" y="41.5" width="17" height="17" rx="3" fill="var(--m-on)"/>
+    <rect x="20" y="63" width="17" height="17" rx="3" fill="var(--m-off)"/><rect x="41.5" y="63" width="17" height="17" rx="3" fill="var(--m-hot)"/><rect x="63" y="63" width="17" height="17" rx="3" fill="var(--m-off)"/>
+  </symbol>
+</svg>
+
+<div class="split">
+  <!-- reading half -->
+  <div class="read">
+    <header class="card" id="top">
+      <div class="stripe" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <a class="brand" href="#top" aria-label="Vision Team"><svg class="mk" aria-hidden="true"><use href="#mark"/></svg><span>Vision Team</span></a>
+      <h1><span>Je praktijk</span> <span>op één bord</span></h1>
+      <p class="lead">Vision Team is een eenvoudige app voor groepspraktijken: kamers reserveren, aanmeldingen verdelen en samenwerken in een teamchat. Op de gsm van iedereen in het team.</p>
+      <a class="btn" href="https://demo.visionteam.be">Probeer de demo</a>
+      <nav class="cardnav" aria-label="Op deze pagina">
+        <a href="#agenda">Agenda</a><a href="#aanmeldingen">Aanmeldingen</a><a href="#chat">Teamchat</a><a href="#bord">Jouw bord</a>
+      </nav>
+    </header>
+
+    <figure class="stage-m" aria-hidden="true"><img src="img/app-agenda.webp" alt="" width="390" height="844"></figure>
+
+    <section class="chap" id="agenda" data-stage="1">
+      <h2>Drie kamers, drie blokken</h2>
+      <p>Het papieren bord naast de deur, maar dan op je gsm. Elke kamer heeft een ochtend van 8 tot 12, een namiddag van 12 tot 16 en een avond. Wie 's avonds later begint, kiest bij het reserveren zelf 16 tot 20 of 17 tot 21.</p>
+      <ul class="facts">
+        <li><b>Per dag of per week,</b> alle kamers samen of één kamer apart.</li>
+        <li><b>Reeksen in één keer:</b> elke maandagavond tot juni is één tik.</li>
+        <li><b>In je eigen agenda:</b> je reservaties verschijnen in Apple of Google Agenda.</li>
+      </ul>
+      <figure class="inl"><video src="img/app-booking.mp4" poster="img/app-booking-poster.webp" width="390" height="844" muted loop playsinline autoplay preload="none" aria-label="Een avondblok reserveren van 17 tot 21 uur in kamer 3."></video></figure>
+    </section>
+
+    <section class="chap" id="aanmeldingen" data-stage="2">
+      <h2>Aanmeldingen, verdeeld</h2>
+      <p>Wie zich aanmeldt via jullie website, een verwijsgids of de telefoonlijn, komt bij "Alle" terecht. Neemt iemand de aanmelding op, dan verhuist ze naar "Mijn" en ziet enkel die persoon ze nog. Beheerders wijzen toe wie het best past: taal, voorkeur, beschikbaarheid.</p>
+      <p class="aside">Cliëntgegevens horen niet in een mailbox. Meldingen zeggen alleen dát er iets nieuws is, nooit wie.</p>
+      <figure class="inl"><img src="img/app-aanmeldingen.webp" alt="De lijst met aanmeldingen: naam, bron, taal en bericht, met de status Nieuw." width="390" height="844" loading="lazy"></figure>
+    </section>
+
+    <section class="chap" id="chat" data-stage="3">
+      <h2>Een eigen teamchat</h2>
+      <p>Onderwerpen die iedereen kan openen: de printer in kamer 2, de planning voor januari, een vraag over supervisie. Foto's erbij, een melding op de gsm, en wie liever mail krijgt, krijgt mail. Geen privénummers in een groepsapp.</p>
+      <figure class="inl"><img src="img/app-chat.webp" alt="Een gesprek in de teamchat met berichten van drie collega's." width="390" height="844" loading="lazy"></figure>
+    </section>
   </div>
-</div></section>
 
-<section class="wrap grid" aria-label="Wat Vision Team doet">
-  <div class="card"><h2><span class="dot"></span>Agenda per kamer</h2><p>Ochtend, namiddag en avond, per dag of per week. Reeksen in één keer boeken, synchroon met Apple of Google Agenda.</p></div>
-  <div class="card"><h2><span class="dot"></span>Aanmeldingen</h2><p>Aanvragen van je website komen binnen in "Alle". Wie een aanmelding opneemt, ziet ze in "Mijn"; beheerders wijzen toe.</p></div>
-  <div class="card"><h2><span class="dot"></span>Teamchat</h2><p>Onderwerpen die iedereen kan openen, met foto's, meldingen op de gsm en e-mail bij nieuwe berichten.</p></div>
+  <!-- the half that stays -->
+  <div class="stage" aria-hidden="true">
+    <div class="stage-in">
+      <img class="on" src="img/app-week.webp" alt="" width="390" height="844">
+      <video src="img/app-booking.mp4" poster="img/app-booking-poster.webp" width="390" height="844" muted loop playsinline preload="metadata"></video>
+      <img src="img/app-aanmeldingen.webp" alt="" width="390" height="844">
+      <img src="img/app-chat.webp" alt="" width="390" height="844">
+    </div>
+  </div>
+</div>
+
+<!-- live thing -->
+<section class="board" id="bord" aria-labelledby="bord-h">
+  <div class="board-field">
+    <div class="b-app" data-ui id="b-app" style="--b:#3b4a2b">
+      <div class="b-url"><span id="b-url">jouwpraktijk</span>.visionteam.be</div>
+      <div class="b-top"><svg class="mk" aria-hidden="true"><use href="#mark"/></svg><b id="b-name">Jouw Praktijk</b></div>
+      <div class="b-grid" id="b-grid" style="--cols:3">
+        <span></span><span class="h">Kamer 1</span><span class="h">Kamer 2</span><span class="h">Kamer 3</span>
+        <span class="r">Ochtend<small>08:00 – 12:00</small></span><span class="c x">LP</span><span class="c"></span><span class="c x">AD</span>
+        <span class="r">Namiddag<small>12:00 – 16:00</small></span><span class="c"></span><span class="c x">YD</span><span class="c"></span>
+        <span class="r">Avond<small id="b-eve">16:00 – 20:00 of 17:00 – 21:00</small></span><span class="c x alt">CD</span><span class="c"></span><span class="c"></span>
+      </div>
+    </div>
+  </div>
+  <div class="board-read">
+    <h2 id="bord-h">Jullie eigen bord</h2>
+    <div class="blk">
+      <p class="say">Elke praktijk krijgt een eigen adres.</p>
+      <p>Met jullie naam, jullie logo en jullie kleuren. Typ hieronder de naam en kijk links.</p>
+      <label class="fld">Naam van de praktijk<input id="c-name" type="text" value="" placeholder="Bijvoorbeeld De Linde" autocomplete="off" maxlength="40"></label>
+    </div>
+    <div class="blk">
+      <p class="say">Zoveel kamers als jullie hebben.</p>
+      <p>Twee spreekkamers of vijf: het bord groeit mee, op de gsm schuif je opzij.</p>
+      <div class="seg" role="radiogroup" aria-label="Aantal kamers" id="c-rooms">
+        <button type="button" role="radio" aria-checked="false" data-v="2">2</button><button type="button" role="radio" aria-checked="true" data-v="3">3</button><button type="button" role="radio" aria-checked="false" data-v="4">4</button><button type="button" role="radio" aria-checked="false" data-v="5">5</button>
+      </div>
+    </div>
+    <div class="blk">
+      <p class="say">De avond zoals jullie werken.</p>
+      <p>Vast van 16 tot 20, vast van 17 tot 21, of laat het iedereen zelf kiezen bij het reserveren.</p>
+      <div class="seg" role="radiogroup" aria-label="Avondblok" id="c-eve">
+        <button type="button" role="radio" aria-checked="false" data-v="16:00 – 20:00">16 – 20</button><button type="button" role="radio" aria-checked="false" data-v="17:00 – 21:00">17 – 21</button><button type="button" role="radio" aria-checked="true" data-v="16:00 – 20:00 of 17:00 – 21:00">Allebei</button>
+      </div>
+    </div>
+    <div class="blk">
+      <p class="say">In jullie eigen kleur.</p>
+      <p>Het bord, de knoppen en het icoon op de gsm nemen de kleur van de praktijk over.</p>
+      <div class="sw" role="radiogroup" aria-label="Kleur" id="c-col">
+        <button type="button" role="radio" aria-checked="true" data-v="#3b4a2b" style="--s:#3b4a2b" aria-label="Olijf"></button>
+        <button type="button" role="radio" aria-checked="false" data-v="#1d6b66" style="--s:#1d6b66" aria-label="Zeegroen"></button>
+        <button type="button" role="radio" aria-checked="false" data-v="#2f4fa2" style="--s:#2f4fa2" aria-label="Blauw"></button>
+        <button type="button" role="radio" aria-checked="false" data-v="#8a3b5a" style="--s:#8a3b5a" aria-label="Pruim"></button>
+        <button type="button" role="radio" aria-checked="false" data-v="#9a5a1f" style="--s:#9a5a1f" aria-label="Oker"></button>
+      </div>
+    </div>
+  </div>
 </section>
 
-<section class="band"><div class="wrap">
-  <h2>Veilig en eenvoudig</h2>
-  <ul>
-    <li>Werkt als app op iPhone en Android, zonder app store.</li>
-    <li>Gehost in Europa, gegevens van elke praktijk strikt gescheiden.</li>
-    <li>Geen cliëntgegevens in meldingen of e-mails.</li>
-    <li>Eigen adres per praktijk, bijvoorbeeld <b>jouwpraktijk.visionteam.be</b>.</li>
-  </ul>
-</div></section>
-</main>
+<!-- how it works -->
+<section class="slipsec" id="start" aria-labelledby="start-h">
+  <div class="slip-txt">
+    <h2 id="start-h">Zo starten jullie</h2>
+    <p>Geen installatie, geen app store, geen opleiding van een halve dag. Wij zetten de praktijk klaar, jullie nodigen het team uit.</p>
+  </div>
+  <div class="slip" role="table" aria-label="Zo starten jullie">
+    <div role="rowgroup">
+      <p class="day" role="row"><span role="rowheader">Dag één</span></p>
+      <p role="row"><span role="cell">Kort gesprek over kamers en blokken</span><i></i><span role="cell">30 min</span></p>
+      <p role="row"><span role="cell">Wij maken jullie praktijk aan</span><i></i><span role="cell">5 min</span></p>
+      <p role="row"><span role="cell">Logo en kleuren erin</span><i></i><span role="cell">10 min</span></p>
+    </div>
+    <div role="rowgroup">
+      <p class="day" role="row"><span role="rowheader">Dezelfde week</span></p>
+      <p role="row"><span role="cell">Beheerder voegt collega's toe</span><i></i><span role="cell">2 min elk</span></p>
+      <p role="row"><span role="cell">Iedereen zet de app op het beginscherm</span><i></i><span role="cell">1 min</span></p>
+      <p role="row"><span role="cell">Formulier van jullie website koppelen</span><i></i><span role="cell">15 min</span></p>
+    </div>
+    <p class="total" role="row"><span role="cell">Jullie bord op naam.visionteam.be</span><span role="cell">één week</span></p>
+  </div>
+</section>
 
-<footer><div class="wrap">Vision Team is een initiatief van <a href="https://visiontree.be">Vision Tree</a>, Psychology and Technology Education Center, Brussel.</div></footer>
+<!-- works with -->
+<section class="names" aria-labelledby="names-h">
+  <h2 id="names-h">Werkt met wat er al is</h2>
+  <div class="cols">
+    <p><span>Toestellen</span>iPhone<br>iPad<br>Android<br>Mac<br>Windows</p>
+    <p><span>Agenda's</span>Apple Agenda<br>Google Agenda<br>Outlook</p>
+    <p><span>Aanmeldingen via</span>jullie website<br>een verwijsgids<br>de telefoonlijn<br>manueel</p>
+    <p><span>Talen van cliënten</span>Nederlands<br>Frans<br>Engels<br>Turks<br>Duits<br>Arabisch</p>
+  </div>
+</section>
+
+<!-- letter -->
+<section class="letter" aria-labelledby="letter-h">
+  <svg class="mk" aria-hidden="true"><use href="#mark"/></svg>
+  <h2 id="letter-h">Waarom we dit maakten</h2>
+  <p>We bouwden Vision Team eerst voor één praktijk: Groepspraktijk Anka in Brussel. Drie kamers, een team dat in vier talen werkt, en een papieren bord naast de deur dat altijd net niet klopte.</p>
+  <p>Aanmeldingen kwamen binnen via de website, via een verwijsgids en via de telefoon, en belandden in een gedeelde mailbox waar niemand zeker wist wie wat had opgenomen. De teamchat liep via privénummers.</p>
+  <p>Wat we nodig hadden was <mark>één plek voor het bord, de aanmeldingen en het gesprek,</mark> zonder een groot pakket dat ook facturatie, dossiers en een website wil zijn. Dat is Vision Team.</p>
+  <p>We zijn een vzw. We bieden het aan andere kleine en middelgrote praktijken aan omdat het hen hetzelfde werk bespaart, niet om er groot mee te worden.</p>
+  <p class="sign">Vision Tree<span>Psychology and Technology Education Center, Brussel</span></p>
+</section>
+
+<!-- close -->
+<section class="close" aria-labelledby="close-h">
+  <figure class="close-pic"><img src="img/app-agenda.webp" alt="De dagweergave van de agenda met drie kamers en drie blokken." width="390" height="844" loading="lazy"></figure>
+  <div class="close-txt">
+    <h2 id="close-h">Probeer het met je team</h2>
+    <p>De demo werkt zonder account en bewaart niets. Log in als beheerder of als psycholoog en reserveer een kamer.</p>
+    <a class="btn light" href="https://demo.visionteam.be">Open de demo</a>
+  </div>
+</section>
+
+<footer class="foot">
+  <span>Vision Team, door Vision Tree</span>
+  <nav aria-label="Voettekst"><a href="https://demo.visionteam.be">Demo</a><a href="https://visiontree.be">Vision Tree</a><a href="#bord">Jouw bord</a></nav>
+  <span>© <span id="yr">2026</span> · Brussel</span>
+</footer>
+
+<script src="site.js?v={{V}}" defer></script>
 </body>
 </html>

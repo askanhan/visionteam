@@ -25,12 +25,11 @@ def build():
         p.write_text(t)
     land = out / 'landing'
     shutil.copytree(ROOT / 'landing', land)
-    (land / 'img').mkdir(exist_ok=True)
-    (land / 'fonts').mkdir(exist_ok=True)
-    for f in ('logo.png', 'favicon.png'):
-        shutil.copyfile(ROOT / 'brands/visionteam' / f, land / 'img' / f)
-    for w in ('400', '700', '800'):
+    for w in ('400', '800'):
         shutil.copyfile(ROOT / f'web/fonts/nunito-latin-{w}-normal.woff2', land / f'fonts/nunito-latin-{w}-normal.woff2')
+    for f in ('index.html',):
+        p = land / f
+        p.write_text(p.read_text().replace('{{V}}', v))
     (out / 'VERSION').write_text(v + '\n')
     print(f'built build/web and build/landing ({v})')
 

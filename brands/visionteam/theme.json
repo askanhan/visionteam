@@ -1,5 +1,5 @@
 {
-  "--pri": "#2f4fa2", "--pri-d": "#243d80", "--mint": "#9db4ea", "--tint": "#e8eefb", "--bg": "#f4f6fb",
-  "--ink": "#1e294a", "--mute": "#5e6a8c", "--line": "#d8e0f3", "--acc": "#e0743a", "--acc-t": "#fdebe0",
+  "--pri": "#3b4a2b", "--pri-d": "#2c3620", "--mint": "#b7c8be", "--tint": "#e6ebe4", "--bg": "#efeee8",
+  "--ink": "#1c1c1c", "--mute": "#4a5560", "--line": "#d6dcd2", "--acc": "#d9875a", "--acc-t": "#f8e8dc",
   "headings": "sans", "mark": "square"
 }
