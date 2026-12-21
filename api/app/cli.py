@@ -5,6 +5,7 @@
         --brand-dir ../brands/anka --admin-user askan --admin-name "Askan" --admin-email a@x.be
   python -m app.cli brand --slug anka --color "#1d6b66"               (change colours / regenerate logo)
   python -m app.cli tenants                                           (list practices and domains)
+  python -m app.cli intake-routing --practice anka                    (check /etc/visionteam/intake/anka.json against the team)
   python -m app.cli create-user --practice anka --username gokce --name "Gökçe Kumral" --email g@x.be --admin
   python -m app.cli set-password --practice anka --username gokce
   python -m app.cli source-key --practice anka --code site          (prints a new API key for a website / phone agent)
@@ -15,7 +16,7 @@
 import argparse, getpass, json, re, secrets, sys
 from pathlib import Path
 
-from . import brandgen, db, settings
+from . import brandgen, db, routing, settings
 from .routes import initials_of
 from .security import hash_pw, sha256
 
@@ -159,6 +160,7 @@ def main(argv=None):
     sub.add_parser('cleanup')
     sub.add_parser('migrate')
     sub.add_parser('tenants')
+    ir = sub.add_parser('intake-routing', help='check the website-name -> user file of a practice'); ir.add_argument('--practice', required=True)
     n = sub.add_parser('new-tenant', help='create or update a practice')
     n.add_argument('--slug', required=True, help='short id, a-z0-9-, e.g. anka')
     n.add_argument('--name', required=True); n.add_argument('--short')
@@ -184,6 +186,31 @@ def main(argv=None):
         migrate()
     elif a.cmd == 'tenants':
         tenants()
+    elif a.cmd == 'intake-routing':
+        p = practice(a.practice)
+        f = routing.path_for(p['slug'])
+        if not f.is_file():
+            sys.exit(f'{f} does not exist: aanmeldingen with a chosen psychologist stay open for everyone.')
+        try:
+            raw = json.loads(f.read_text(encoding='utf-8'))['psychologists']
+        except (ValueError, KeyError) as e:
+            sys.exit(f'{f} is not valid ({e}). Check the commas and quotes.')
+        users = {u['username']: u for u in db.rows('SELECT username, full_name, active FROM users WHERE practice_id = :p', p=p['id'])}
+        bad_n = 0
+        print(f'{f}:')
+        for name, un in raw.items():
+            u = users.get(str(un).lower())
+            if not u:
+                bad_n += 1; print(f'  NOT FOUND  {name:<28} -> {un}   (no such user in {a.practice})')
+            elif not u['active']:
+                bad_n += 1; print(f'  INACTIVE   {name:<28} -> {un}   ({u["full_name"]} is deactivated)')
+            else:
+                print(f'  ok         {name:<28} -> {un}   ({u["full_name"]})')
+        linked = {str(v).lower() for v in raw.values()}
+        rest = [u for u in users.values() if u['active'] and u['username'] not in linked]
+        if rest:
+            print('  not on the website list: ' + ', '.join(f"{u['username']} ({u['full_name']})" for u in rest))
+        print('all good' if not bad_n else f'{bad_n} line(s) to fix; until then those aanmeldingen stay open for everyone')
     elif a.cmd == 'new-tenant':
         new_tenant(a)
     elif a.cmd == 'brand':

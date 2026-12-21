@@ -1,7 +1,8 @@
-"""Shared documents of a practice: nested folders, tags, files up to DOC_MAX_MB.
+"""Personal documents: nested folders, tags, files up to DOC_MAX_MB.
 
-Files are stored outside the web root in UPLOAD_DIR/<practice id>/docs/<random key> and are only
-served to logged-in members of the same practice. Only office, PDF, text and image formats are
+Everything here is private to the user who made it: folders, tags and files are only listed for,
+served to and changed by their owner (not by colleagues, not by admins of the practice).
+Files are stored outside the web root in UPLOAD_DIR/<practice id>/docs/<random key>. Only office, PDF, text and image formats are
 accepted, checked by extension and by the first bytes of the file. A demo practice can never write."""
 import os, re, secrets
 from urllib.parse import quote
@@ -48,10 +49,10 @@ def writable(p):
         bad('In de demo kan je geen documenten toevoegen of wijzigen.', 403)
 
 
-def folder_of(fid, p):
+def folder_of(fid, p, u):
     if fid is None:
         return None
-    f = db.one('SELECT * FROM doc_folders WHERE id = :i AND practice_id = :p', i=fid, p=p['id'])
+    f = db.one('SELECT * FROM doc_folders WHERE id = :i AND practice_id = :p AND created_by = :u', i=fid, p=p['id'], u=u['id'])
     if not f:
         bad('Map niet gevonden.', 404)
     return f
@@ -66,11 +67,12 @@ def path_of(f, p):
     return out
 
 
-def tag_ids(raw, p):
+def tag_ids(raw, p, u):
     ids = {int(x) for x in re.findall(r'\d+', raw or '')}
     if not ids:
         return []
-    ok = {r['id'] for r in db.rows(f"SELECT id FROM doc_tags WHERE practice_id = :p AND id IN ({','.join(map(str, ids))})", p=p['id'])}
+    ok = {r['id'] for r in db.rows(f"SELECT id FROM doc_tags WHERE practice_id = :p AND created_by = :u AND id IN ({','.join(map(str, ids))})",
+                                   p=p['id'], u=u['id'])}
     return sorted(ok)
 
 
@@ -96,23 +98,25 @@ def doc_path(p, key):
 @router.get('')
 def list_docs(folder: int | None = None, tag: int | None = None, p=Depends(get_practice), u=Depends(current_user)):
     tags = db.rows("""SELECT t.id, t.name, t.color, COUNT(dt.document_id) AS count FROM doc_tags t
-                      LEFT JOIN document_tags dt ON dt.tag_id = t.id WHERE t.practice_id = :p GROUP BY t.id ORDER BY t.name""", p=p['id'])
+                      LEFT JOIN document_tags dt ON dt.tag_id = t.id
+                      WHERE t.practice_id = :p AND t.created_by = :u GROUP BY t.id ORDER BY t.name""", p=p['id'], u=u['id'])
     base = """SELECT d.*, f.name AS folder_name FROM documents d LEFT JOIN doc_folders f ON f.id = d.folder_id
-              WHERE d.practice_id = :p"""
+              WHERE d.practice_id = :p AND d.uploaded_by = :u"""
     if tag:
         # a tag shows its documents from every folder
         docs = db.rows(base + ' AND d.id IN (SELECT document_id FROM document_tags WHERE tag_id = :t) ORDER BY d.created_at DESC',
-                       p=p['id'], t=tag)
+                       p=p['id'], u=u['id'], t=tag)
         return {'folder': None, 'path': [], 'folders': [], 'tags': tags,
                 'docs': [doc_out(d, tags_of([x['id'] for x in docs])) for d in docs]}
-    f = folder_of(folder, p)
+    f = folder_of(folder, p, u)
     docs = db.rows(base + (' AND d.folder_id = :f' if f else ' AND d.folder_id IS NULL') + ' ORDER BY d.created_at DESC',
-                   p=p['id'], f=f['id'] if f else None)
+                   p=p['id'], u=u['id'], f=f['id'] if f else None)
     folders = db.rows(f"""SELECT f.id, f.name, f.created_by,
                                  (SELECT COUNT(*) FROM documents d WHERE d.folder_id = f.id) +
                                  (SELECT COUNT(*) FROM doc_folders c WHERE c.parent_id = f.id) AS count
-                          FROM doc_folders f WHERE f.practice_id = :p AND f.parent_id {'= :f' if f else 'IS NULL'} ORDER BY f.name""",
-                      p=p['id'], f=f['id'] if f else None)
+                          FROM doc_folders f WHERE f.practice_id = :p AND f.created_by = :u AND f.parent_id {'= :f' if f else 'IS NULL'}
+                          ORDER BY f.name""",
+                      p=p['id'], u=u['id'], f=f['id'] if f else None)
     t = tags_of([d['id'] for d in docs])
     return {'folder': {'id': f['id'], 'name': f['name'], 'parent_id': f['parent_id']} if f else None,
             'path': path_of(f, p) if f else [], 'folders': folders, 'tags': tags, 'docs': [doc_out(d, t) for d in docs]}
@@ -127,7 +131,7 @@ class NewFolder(BaseModel):
 @router.post('/folders')
 def create_folder(body: NewFolder, request: Request, p=Depends(get_practice), u=Depends(current_user)):
     writable(p)
-    parent = folder_of(body.parent_id, p)
+    parent = folder_of(body.parent_id, p, u)
     if parent and len(path_of(parent, p)) >= 6:
         bad('Maximaal zes mappen diep.')
     name = body.name.strip()
@@ -146,9 +150,7 @@ class FolderPatch(BaseModel):
 @router.patch('/folders/{fid}')
 def rename_folder(fid: int, body: FolderPatch, p=Depends(get_practice), u=Depends(current_user)):
     writable(p)
-    f = folder_of(fid, p)
-    if f['created_by'] != u['id'] and u['role'] != 'admin':
-        bad('Enkel wie de map maakte of een beheerder kan ze hernoemen.', 403)
+    folder_of(fid, p, u)
     db.run('UPDATE doc_folders SET name = :n WHERE id = :i', n=body.name.strip(), i=fid)
     return {'ok': True}
 
@@ -156,9 +158,7 @@ def rename_folder(fid: int, body: FolderPatch, p=Depends(get_practice), u=Depend
 @router.delete('/folders/{fid}')
 def delete_folder(fid: int, request: Request, p=Depends(get_practice), u=Depends(current_user)):
     writable(p)
-    f = folder_of(fid, p)
-    if f['created_by'] != u['id'] and u['role'] != 'admin':
-        bad('Enkel wie de map maakte of een beheerder kan ze verwijderen.', 403)
+    f = folder_of(fid, p, u)
     if db.one('SELECT 1 AS x FROM documents WHERE folder_id = :i UNION SELECT 1 FROM doc_folders WHERE parent_id = :i', i=fid):
         bad('De map is niet leeg.', 409)
     db.run('DELETE FROM doc_folders WHERE id = :i', i=fid)
@@ -177,7 +177,7 @@ def create_tag(body: NewTag, p=Depends(get_practice), u=Depends(current_user)):
     writable(p)
     name = body.name.strip()
     color = body.color if body.color and HEX.match(body.color) else COLORS[secrets.randbelow(len(COLORS))]
-    if db.one('SELECT id FROM doc_tags WHERE practice_id = :p AND name = :n', p=p['id'], n=name):
+    if db.one('SELECT id FROM doc_tags WHERE practice_id = :p AND created_by = :u AND name = :n', p=p['id'], u=u['id'], n=name):
         bad('Deze tag bestaat al.', 409)
     tid = db.run('INSERT INTO doc_tags (practice_id, name, color, created_by) VALUES (:p, :n, :c, :u)', p=p['id'], n=name, c=color, u=u['id'])
     return {'id': tid, 'name': name, 'color': color, 'count': 0}
@@ -186,11 +186,9 @@ def create_tag(body: NewTag, p=Depends(get_practice), u=Depends(current_user)):
 @router.delete('/tags/{tid}')
 def delete_tag(tid: int, p=Depends(get_practice), u=Depends(current_user)):
     writable(p)
-    t = db.one('SELECT * FROM doc_tags WHERE id = :i AND practice_id = :p', i=tid, p=p['id'])
+    t = db.one('SELECT * FROM doc_tags WHERE id = :i AND practice_id = :p AND created_by = :u', i=tid, p=p['id'], u=u['id'])
     if not t:
         bad('Niet gevonden.', 404)
-    if t['created_by'] != u['id'] and u['role'] != 'admin':
-        bad('Enkel wie de tag maakte of een beheerder kan hem verwijderen.', 403)
     db.run('DELETE FROM doc_tags WHERE id = :i', i=tid)
     return {'ok': True}
 
@@ -200,7 +198,7 @@ def delete_tag(tid: int, p=Depends(get_practice), u=Depends(current_user)):
 async def upload(request: Request, file: UploadFile = File(...), title: str = Form(''), folder_id: str = Form(''),
                  tags: str = Form(''), p=Depends(get_practice), u=Depends(current_user)):
     writable(p)
-    folder = folder_of(int(folder_id), p) if folder_id.strip().isdigit() else None
+    folder = folder_of(int(folder_id), p, u) if folder_id.strip().isdigit() else None
     name = os.path.basename((file.filename or '').replace('\\', '/')).strip()[:200] or 'document'
     ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
     if ext not in TYPES:
@@ -226,7 +224,7 @@ async def upload(request: Request, file: UploadFile = File(...), title: str = Fo
                                     VALUES (:p, :f, :t, :n, :k, :e, :s, :u)"""),
                             {'p': p['id'], 'f': folder['id'] if folder else None, 't': title, 'n': name, 'k': key, 'e': ext,
                              's': len(raw), 'u': u['id']}).lastrowid
-            for t in tag_ids(tags, p):
+            for t in tag_ids(tags, p, u):
                 c.execute(text('INSERT INTO document_tags (document_id, tag_id) VALUES (:d, :t)'), {'d': did, 't': t})
     except Exception:
         path.unlink(missing_ok=True)
@@ -236,9 +234,10 @@ async def upload(request: Request, file: UploadFile = File(...), title: str = Fo
     return doc_out(d, tags_of([did]))
 
 
-def doc_of(did, p):
-    d = db.one('SELECT d.*, f.name AS folder_name FROM documents d LEFT JOIN doc_folders f ON f.id = d.folder_id WHERE d.id = :i AND d.practice_id = :p',
-               i=did, p=p['id'])
+def doc_of(did, p, u):
+    """Only the owner gets the document; for anyone else it does not exist (404, not 403)."""
+    d = db.one("""SELECT d.*, f.name AS folder_name FROM documents d LEFT JOIN doc_folders f ON f.id = d.folder_id
+                  WHERE d.id = :i AND d.practice_id = :p AND d.uploaded_by = :u""", i=did, p=p['id'], u=u['id'])
     if not d:
         bad('Niet gevonden.', 404)
     return d
@@ -254,27 +253,25 @@ class DocPatch(BaseModel):
 @router.patch('/{did}')
 def patch_doc(did: int, body: DocPatch, request: Request, p=Depends(get_practice), u=Depends(current_user)):
     writable(p)
-    d = doc_of(did, p)
+    d = doc_of(did, p, u)
     with db.tx() as c:
         if body.title is not None:
             c.execute(text('UPDATE documents SET title = :t WHERE id = :i'), {'t': body.title.strip(), 'i': did})
         if body.move:
-            f = folder_of(body.folder_id, p)
+            f = folder_of(body.folder_id, p, u)
             c.execute(text('UPDATE documents SET folder_id = :f WHERE id = :i'), {'f': f['id'] if f else None, 'i': did})
         if body.tags is not None:
             c.execute(text('DELETE FROM document_tags WHERE document_id = :i'), {'i': did})
-            for t in tag_ids(','.join(map(str, body.tags)), p):
+            for t in tag_ids(','.join(map(str, body.tags)), p, u):
                 c.execute(text('INSERT INTO document_tags (document_id, tag_id) VALUES (:d, :t)'), {'d': did, 't': t})
     audit(p['id'], u['id'], 'doc.update', 'document', did, d['file_name'], client_ip(request))
-    return doc_out(doc_of(did, p), tags_of([did]))
+    return doc_out(doc_of(did, p, u), tags_of([did]))
 
 
 @router.delete('/{did}')
 def delete_doc(did: int, request: Request, p=Depends(get_practice), u=Depends(current_user)):
     writable(p)
-    d = doc_of(did, p)
-    if d['uploaded_by'] != u['id'] and u['role'] != 'admin':
-        bad('Enkel wie het document toevoegde of een beheerder kan het verwijderen.', 403)
+    d = doc_of(did, p, u)
     db.run('DELETE FROM documents WHERE id = :i', i=did)
     doc_path(p, d['file_key']).unlink(missing_ok=True)
     audit(p['id'], u['id'], 'doc.delete', 'document', did, d['file_name'], client_ip(request))
@@ -283,7 +280,7 @@ def delete_doc(did: int, request: Request, p=Depends(get_practice), u=Depends(cu
 
 @router.get('/{did}/file')
 def get_doc(did: int, request: Request, download: int = 0, p=Depends(get_practice), u=Depends(current_user)):
-    d = doc_of(did, p)
+    d = doc_of(did, p, u)
     path = doc_path(p, d['file_key'])
     if not KEY.match(d['file_key']) or not path.is_file():
         bad('Niet gevonden.', 404)

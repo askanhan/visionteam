@@ -404,9 +404,26 @@ def test_documents_flow(docteam):
     # edit tags and move to top level
     e = m.patch(f"/api/docs/{d['id']}", json={'tags': [t1['id']], 'move': True, 'folder_id': None}).json()
     assert e['tags'] == [t1['id']] and e['folder_id'] is None
-    # folder with content cannot be removed; the admin can remove a member's document
+    # private: a colleague, even an admin, sees nothing of it and cannot touch it
+    other = a.get('/api/docs').json()
+    assert other['docs'] == [] and other['folders'] == [] and other['tags'] == []
+    assert a.get(f"/api/docs?folder={f['id']}").status_code == 404
+    assert a.get(f"/api/docs?tag={t1['id']}").json()['docs'] == []
+    assert a.get(d['url']).status_code == 404
+    assert a.patch(f"/api/docs/{d['id']}", json={'title': 'x'}).status_code == 404
+    assert a.delete(f"/api/docs/{d['id']}").status_code == 404
+    assert a.delete(f"/api/docs/folders/{f['id']}").status_code == 404
+    assert a.delete(f"/api/docs/tags/{t1['id']}").status_code == 404
+    assert a.post('/api/docs/folders', json={'name': 'Mijn map', 'parent_id': f['id']}).status_code == 404
+    up = a.post('/api/docs', data={'folder_id': str(f['id'])}, files={'file': ('a.txt', b'x', 'text/plain')})
+    assert up.status_code == 404
+    # the admin may use the same tag name for their own tags; their tags do not reach the member's documents
+    at = a.post('/api/docs/tags', json={'name': 'Privacy'}).json()
+    assert a.post('/api/docs', data={'tags': f"{at['id']},{t2['id']}"}, files={'file': ('b.txt', b'y', 'text/plain')}).json()['tags'] == [at['id']]
+    assert [x['file_name'] for x in m.get(f"/api/docs?tag={t2['id']}").json()['docs']] == ['lijst.csv']
+    # folder with content cannot be removed; the owner removes their own document
     assert m.delete(f"/api/docs/folders/{f['id']}").status_code == 409
-    assert a.delete(f"/api/docs/{d['id']}").status_code == 200
+    assert m.delete(f"/api/docs/{d['id']}").status_code == 200
     assert m.get(d['url']).status_code == 404
 
 
@@ -445,3 +462,41 @@ def test_own_colour(camille):
     assert c.put('/api/me/color', json={'color': pal[3]}).json()['color'] == pal[3]
     assert c.get('/api/session').json()['user']['color'] == pal[3]
     assert c.put('/api/me/color', json={'color': '#ff00ff'}).status_code == 400
+
+
+# ---------------------------------------------------------------- website form routing
+def test_intake_routing_file(tmp_path, capsys, monkeypatch, docteam):
+    import json as _json
+    from app import routing, settings as st
+    monkeypatch.setattr(st, 'INTAKE_ROUTING_DIR', tmp_path)
+    (tmp_path / 'docs.json').write_text(_json.dumps({'psychologists': {'Mo Lid': 'mem', 'Oud Lid': 'weg'}}))
+    cli.main(['source-key', '--practice', 'docs', '--code', 'site'])
+    key = capsys.readouterr().out.strip().splitlines()[-1]
+    base = 'http://docs.visionteam.be'
+    send = lambda **kw: TestClient(app, base_url=base).post('/api/intake/site', headers={'X-Api-Key': key},
+                                                           json={'full_name': 'Test Persoon', 'email': 't@example.org', **kw})
+    a, m = docteam
+    # a chosen psychologist gets it directly ("Mõ  lid" matches "Mo Lid": accents, case and spaces do not matter)
+    r = send(psychologist='Mõ  lid', message='Graag een afspraak')
+    assert r.status_code == 200 and r.json()['assigned'] is True
+    mine = m.get('/api/requests?scope=mine').json()
+    assert mine[0]['full_name'] == 'Test Persoon' and mine[0]['status'] == 'toegewezen'
+    assert all(q['id'] != r.json()['id'] for q in a.get('/api/requests?scope=open').json())
+    # no preference: open for everyone
+    r2 = send(psychologist='Geen voorkeur')
+    assert r2.json()['assigned'] is False
+    assert any(q['id'] == r2.json()['id'] for q in a.get('/api/requests?scope=open').json())
+    # a name the file does not know (or a user that does not exist): open, and the choice is kept in the message
+    r3 = send(psychologist='Oud Lid', message='Hallo')
+    assert r3.json()['assigned'] is False
+    q = next(q for q in m.get('/api/requests?scope=open').json() if q['id'] == r3.json()['id'])
+    assert q['message'].startswith('Gekozen psycholoog op de website: Oud Lid')
+    # the file is re-read when it changes
+    (tmp_path / 'docs.json').write_text(_json.dumps({'psychologists': {'Oud Lid': 'mem'}}))
+    import os as _os, time as _time
+    _os.utime(tmp_path / 'docs.json', (_time.time() + 5, _time.time() + 5))
+    assert send(psychologist='Oud Lid').json()['assigned'] is True
+    # the check command
+    cli.main(['intake-routing', '--practice', 'docs'])
+    out = capsys.readouterr().out
+    assert 'ok         Oud Lid' in out and 'boss' in out

@@ -106,8 +106,21 @@ Her praktijkin kendi dosya alanı: iç içe klasörler, renkli tag'ler (tag'e ba
 ada, tarihe veya türe göre sıralama. Dosya başına en fazla 15 MB (`DOC_MAX_MB`); sadece PDF, Word, Excel, PowerPoint,
 OpenDocument, RTF, TXT, CSV ve fotoğraf (dosyanın ilk baytları da kontrol edilir). Dosyalar web klasörünün dışında,
 `/var/lib/visionteam/uploads/<praktijk>/docs/` altında durur ve sadece o praktijkin giriş yapmış üyelerine verilir.
-Herkes ekleyebilir; silmek ekleyene veya bir beheerder'e açık. Demo praktijkte belge eklemek, değiştirmek veya silmek
+Belgeler kişiseldir: klasörler, tag'ler ve dosyalar sadece sahibine listelenir ve verilir; meslektaşlar ve beheerder'ler
+de göremez (başkasının belgesi için API "bulunamadı" döner). Demo praktijkte belge eklemek, değiştirmek veya silmek
 sunucu tarafında da kapalıdır; demo sadece tarayıcıdaki örnek belgeleri gösterir.
+
+## Website formundan aanmelding (praktijkanka.be)
+
+Formdan gelen aanmelding `POST /api/intake/site` ile (başlıkta `X-Api-Key`) uygulamaya düşer:
+psikolog seçilmişse doğrudan ona atanır ("Mijn"), seçilmemişse "Alle"de kalır ve tüm ekip bildirim alır.
+
+- **Bağlantı dosyası:** `/etc/visionteam/intake/anka.json`. Websitedeki isim → Vision Team kullanıcı adı. Ekip
+  değiştikçe sadece bu dosyayı düzenle (`sudo nano ...`), yeniden başlatma gerekmez. Kontrol:
+  `sudo bash /opt/visionteam/scripts/cli.sh intake-routing --practice anka`. İlk sürümü deploy repodaki
+  `server/intake/anka.json`'dan kopyalar ve sunucudakinin üzerine bir daha yazmaz.
+- **Anahtar:** `sudo bash /opt/visionteam/scripts/intake-key.sh anka site` → `/etc/visionteam/keys/anka-site.key`.
+- **Websitesi tarafı:** `integrations/praktijkanka-form.php`. Formu işleyen PHP'ye, mailden sonra bir satır eklenir.
 
 ## Günlük komutlar
 

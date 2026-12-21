@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import text
 
-from . import db, notify, settings
+from . import db, notify, routing, settings
 from .security import (Throttle, admin_user, audit, check_pw, client_ip, create_session, current_user, end_session,
                        get_practice, hash_pw, host_of, log_attempt, login_blocked, same_key, sha256)
 
@@ -282,6 +282,7 @@ class Intake(BaseModel):
     phone: str | None = Field(None, max_length=40)
     language: str | None = Field(None, pattern=r'^[a-z]{2}$')
     preferred_user_id: int | None = None
+    psychologist: str | None = Field(None, max_length=120)   # name as chosen on the website form
     message: str | None = Field(None, max_length=4000)
     external_ref: str | None = Field(None, max_length=80)
 
@@ -296,20 +297,38 @@ def intake(code: str, body: Intake, request: Request, bg: BackgroundTasks, p=Dep
         bad('Niet toegestaan.', 403)
     if not (body.email or body.phone):
         bad('E-mail of telefoon is verplicht.')
-    pref = body.preferred_user_id
-    if pref and not db.one('SELECT id FROM users WHERE id = :i AND practice_id = :p AND active = 1', i=pref, p=p['id']):
-        pref = None
+    # who gets it: a chosen psychologist (via the routing file) gets it directly; otherwise it stays open for everyone
+    target, message = None, (body.message or '').strip()
+    if body.preferred_user_id:
+        target = db.one('SELECT id, email FROM users WHERE id = :i AND practice_id = :p AND active = 1', i=body.preferred_user_id, p=p['id'])
+    elif body.psychologist:
+        username, chosen = routing.username_for(p['slug'], body.psychologist)
+        if username:
+            target = db.one('SELECT id, email FROM users WHERE username = :u AND practice_id = :p AND active = 1', u=username, p=p['id'])
+        if chosen and not target:
+            # keep the visitor's choice visible for whoever picks it up
+            message = f'Gekozen psycholoog op de website: {body.psychologist.strip()[:120]}\n\n{message}'.strip()
     rid = db.run("""INSERT INTO intake_requests (practice_id, source_id, full_name, email, phone, language, preferred_user_id,
-                    message, external_ref) VALUES (:p, :s, :n, :e, :ph, :l, :pr, :m, :x)""",
+                    message, external_ref, status, assigned_to, assigned_at)
+                    VALUES (:p, :s, :n, :e, :ph, :l, :pr, :m, :x, :st, :at, IF(:at IS NULL, NULL, UTC_TIMESTAMP()))""",
                  p=p['id'], s=src['id'], n=body.full_name.strip(), e=body.email, ph=body.phone, l=body.language,
-                 pr=pref, m=body.message, x=body.external_ref)
-    admins = db.rows("""SELECT u.id, u.email, COALESCE(n.email_request, 1) AS mail FROM users u
-                        LEFT JOIN notification_prefs n ON n.user_id = u.id
-                        WHERE u.practice_id = :p AND u.active = 1 AND u.role = 'admin'""", p=p['id'])
-    bg.add_task(notify.push, [a['id'] for a in admins], p['short_name'], f"Nieuwe aanmelding via {src['label']}.", '/#aanmeldingen', 'req')
-    bg.add_task(notify.email, [a['email'] for a in admins if a['mail']], f"{p['short_name']}: nieuwe aanmelding",
-                f"Er is een nieuwe aanmelding binnengekomen via {src['label']}.\nOpen de app: https://{host_of(request)}/#aanmeldingen\n")
-    return {'ok': True, 'id': rid}
+                 pr=target['id'] if target else None, m=message[:4000] or None, x=body.external_ref,
+                 st='toegewezen' if target else 'nieuw', at=target['id'] if target else None)
+    link = f"https://{host_of(request)}/#aanmeldingen"
+    if target:
+        pref = db.one('SELECT COALESCE(email_request, 1) AS mail FROM notification_prefs WHERE user_id = :u', u=target['id'])
+        bg.add_task(notify.push, [target['id']], p['short_name'], 'Er is een nieuwe aanmelding voor jou.', '/#aanmeldingen', 'req')
+        if target['email'] and (not pref or pref['mail']):
+            bg.add_task(notify.email, [target['email']], f"{p['short_name']}: nieuwe aanmelding voor jou",
+                        f"Er is een nieuwe aanmelding voor jou binnengekomen via {src['label']}.\nOpen de app: {link}\n")
+    else:
+        team = db.rows("""SELECT u.id, u.email, COALESCE(n.email_request, 1) AS mail FROM users u
+                          LEFT JOIN notification_prefs n ON n.user_id = u.id
+                          WHERE u.practice_id = :p AND u.active = 1""", p=p['id'])
+        bg.add_task(notify.push, [m['id'] for m in team], p['short_name'], f"Nieuwe aanmelding via {src['label']}.", '/#aanmeldingen', 'req')
+        bg.add_task(notify.email, [m['email'] for m in team if m['mail'] and m['email']], f"{p['short_name']}: nieuwe aanmelding",
+                    f"Er is een nieuwe aanmelding binnengekomen via {src['label']}.\nOpen de app: {link}\n")
+    return {'ok': True, 'id': rid, 'assigned': bool(target)}
 
 
 # ================================================================ chat

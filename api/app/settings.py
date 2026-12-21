@@ -16,6 +16,7 @@ DATABASE_URL = os.environ.get('DATABASE_URL', 'mysql+pymysql://visionteam:vision
 UPLOAD_DIR = Path(os.environ.get('UPLOAD_DIR', '/var/lib/visionteam/uploads'))
 BRAND_DIR = Path(os.environ.get('BRAND_DIR', '/var/lib/visionteam/brands'))
 SQL_DIR = REPO_DIR / 'sql'
+INTAKE_ROUTING_DIR = Path(os.environ.get('INTAKE_ROUTING_DIR', '/etc/visionteam/intake'))   # <slug>.json: website name -> username
 COOKIE_SECURE = _bool('COOKIE_SECURE', True)          # false only for local testing over http
 SESSION_DAYS = int(os.environ.get('SESSION_DAYS', '30'))
 MAX_UPLOAD_MB = int(os.environ.get('MAX_UPLOAD_MB', '10'))      # chat photos

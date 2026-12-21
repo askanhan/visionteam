@@ -203,7 +203,7 @@
     async prefs() { need(); return wait(D.prefs, 0); },
     async docs(folder, tag) {
       need();
-      const out = d => ({ ...d, url: null, folder_name: (D.folders.find(f => f.id === d.folder_id) || {}).name || null, created_at: iso(now - d.days * 24 * H) });
+      const out = d => ({ ...d, uploaded_by: D.me.id, url: null, folder_name: (D.folders.find(f => f.id === d.folder_id) || {}).name || null, created_at: iso(now - d.days * 24 * H) });
       const tags = D.tags.map(t => ({ ...t, count: D.docs.filter(d => d.tags.includes(t.id)).length }));
       if (tag) return wait({ folder: null, path: [], folders: [], tags, docs: D.docs.filter(d => d.tags.includes(tag)).map(out) });
       const f = D.folders.find(x => x.id === folder) || null, path = [];

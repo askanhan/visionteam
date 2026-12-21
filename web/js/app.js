@@ -103,6 +103,7 @@
       fmt(d, o) { return d.toLocaleDateString('nl-BE', o); },
       dlong(s) { return this.fmt(parse(s), { weekday: 'long', day: 'numeric', month: 'long' }); },
       isToday(d) { return ymd(d) === ymd(new Date()); },
+      onToday() { return this.view === 'dag' ? this.isToday(this.date) : ymd(monday(this.date)) === ymd(monday(new Date())); },
       ago(t) { const m = Math.max(1, Math.round((Date.now() - new Date(t)) / 6e4)); return m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' u' : Math.round(m / 1440) + ' d'; },
       time(t) { const d = new Date(t); return this.isToday(d) ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : this.fmt(d, { day: 'numeric', month: 'short' }) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); },
       weekNo(d) { const t = new Date(d.getFullYear(), d.getMonth(), d.getDate()); t.setDate(t.getDate() + 3 - (t.getDay() + 6) % 7); const w1 = new Date(t.getFullYear(), 0, 4); return 1 + Math.round(((t - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7); },
@@ -250,7 +251,7 @@
         try { await API.createTag(this.ntag.name.trim(), this.ntag.color); this.sheet = null; this.loadDocs(); } catch (e) { this.fail(e); }
       },
       openDoc(d) { this.cd = { ...d, tags: [...d.tags], edTitle: d.title, sure: false }; this.sheet = 'doc'; },
-      canDel(d) { return !this.demo && (d.uploaded_by === this.me.id || this.me.role === 'admin'); },
+      canDel() { return !this.demo; },          // documents are private: whoever sees one owns it
       async saveDoc() {
         try { await API.updateDoc(this.cd.id, { title: this.cd.edTitle.trim() || this.cd.title, tags: this.cd.tags }); this.sheet = null; this.say('Opgeslagen'); this.loadDocs(); }
         catch (e) { this.fail(e); }

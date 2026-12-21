@@ -56,9 +56,14 @@
   <main>
   <!-- ============ AGENDA ============ -->
   <section x-show="tab==='agenda'">
-    <div class="seg" role="group" aria-label="Weergave">
-      <button :aria-pressed="view==='dag'" @click="setView('dag')">Dag</button>
-      <button :aria-pressed="view==='week'" @click="setView('week')">Week</button>
+    <div class="agtop">
+      <button class="todaybtn" :class="onToday() && 'on'" @click="today()" :aria-label="'Ga naar vandaag, '+fmt(new Date(),{weekday:'long',day:'numeric',month:'long'})">
+        <span class="cal" aria-hidden="true"><small x-text="fmt(new Date(),{month:'short'}).replace('.','')"></small><b x-text="new Date().getDate()"></b></span>Vandaag
+      </button>
+      <div class="seg" role="group" aria-label="Weergave">
+        <button :aria-pressed="view==='dag'" @click="setView('dag')">Dag</button>
+        <button :aria-pressed="view==='week'" @click="setView('week')">Week</button>
+      </div>
     </div>
     <div class="nav">
       <button class="ibtn" @click="shift(-1)" aria-label="Vorige"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -187,6 +192,7 @@
   <!-- ============ DOCUMENTEN ============ -->
   <section x-show="tab==='documenten'">
     <p class="note" x-show="demo">In de demo kan je de voorbeelddocumenten bekijken. Toevoegen of wijzigen kan hier niet.</p>
+    <p class="privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Je documenten, mappen en tags zijn privé. Alleen jij ziet ze, ook beheerders niet.</p>
     <div class="chips" role="group" aria-label="Filter op tag">
       <button class="chip" :aria-pressed="!dtag" @click="setTag(null)">Alle</button>
       <template x-for="t in dview.tags" :key="t.id">
@@ -322,7 +328,7 @@
         <div class="f" x-show="dview.tags.length"><span>Tags</span>
           <div class="tagpick"><template x-for="t in dview.tags" :key="t.id"><button type="button" class="chip tagc" :style="'--tc:'+t.color" :aria-pressed="up.tags.includes(t.id)" @click="toggleIn(up.tags,t.id)"><i></i><span x-text="t.name"></span></button></template></div>
         </div>
-        <p class="hint">PDF, Word, Excel, PowerPoint, OpenDocument, tekst, CSV of foto. Alleen voor praktijkdocumenten, geen cliëntdossiers.</p>
+        <p class="hint">PDF, Word, Excel, PowerPoint, OpenDocument, tekst, CSV of foto. Alleen jij kan dit document zien.</p>
         <button class="btn" :disabled="!up.file||dbusy" x-text="dbusy ? 'Bezig met uploaden…' : 'Toevoegen'"></button>
       </form>
     </template>
@@ -353,7 +359,7 @@
     <template x-if="sheet==='doc' && cd">
       <div style="display:grid;gap:14px">
         <h3 x-text="cd.title"></h3>
-        <p class="hint" x-text="cd.file_name+' · '+size(cd.size)+' · '+day(cd.created_at)+' · '+user(cd.uploaded_by).full_name"></p>
+        <p class="hint" x-text="cd.file_name+' · '+size(cd.size)+' · '+day(cd.created_at)+' · alleen voor jou'"></p>
         <template x-if="cd.url"><div style="display:grid;gap:10px"><a class="btn" :href="cd.url" target="_blank" rel="noopener">Openen</a><a class="btn ghost" :href="cd.url+'?download=1'">Downloaden</a></div></template>
         <p class="note" x-show="!cd.url">Voorbeelddocument: in de demo kan je het niet openen.</p>
         <label class="f" x-show="!demo">Titel<input class="in" x-model="cd.edTitle" maxlength="160"></label>

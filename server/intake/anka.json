@@ -1,0 +1,10 @@
+{
+  "uitleg": "Links: de naam zoals het formulier op praktijkanka.be ze doorstuurt. Rechts: de gebruikersnaam in Vision Team. Na een wijziging: sudo bash /opt/visionteam/scripts/cli.sh intake-routing --practice anka",
+  "psychologists": {
+    "Esra Yildirim": "esra",
+    "Gokce Kumral": "gokce",
+    "Charlotte van Cappellen": "charlotte",
+    "Amina Al Maimouni": "amina",
+    "Stephanie Martin": "stephanie"
+  }
+}

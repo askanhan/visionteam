@@ -215,3 +215,13 @@ section[x-show="tab==='documenten'"]{padding-bottom:70px}
 .swatches.mine{gap:10px}
 .swatches.mine button{width:44px;height:44px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:13px}
 a.btn{text-decoration:none}
+.privacy{display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--mute);font-weight:700;margin:0 0 12px}
+.privacy svg{width:18px;height:18px;flex:none;color:var(--pri)}
+.agtop{display:flex;gap:8px;align-items:stretch;margin-bottom:12px}
+.agtop .seg{flex:1;margin-bottom:0}
+.todaybtn{display:flex;align-items:center;gap:8px;padding:4px 14px 4px 6px;border-radius:14px;background:var(--pri);color:#fff;font-weight:800;font-size:14.5px;transition:background .15s}
+.todaybtn.on{background:var(--tint);color:var(--pri)}
+.todaybtn .cal{width:34px;height:38px;border-radius:9px;background:#fff;color:var(--ink);display:grid;grid-template-rows:auto 1fr;overflow:hidden;line-height:1}
+.todaybtn .cal small{background:var(--acc);color:#fff;font-size:9.5px;font-weight:800;text-transform:uppercase;padding:2px 0 1px;text-align:center}
+.todaybtn .cal b{font-size:16px;display:grid;place-items:center}
+.todaybtn.on .cal{box-shadow:inset 0 0 0 1.5px var(--line)}

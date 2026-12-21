@@ -33,6 +33,14 @@ if [ -f "$SITES" ]; then
 fi
 [ $n -gt 0 ] || ok "no practices yet (scripts/new-tenant.sh adds them)"
 
+# routing files: the repo holds a starting point; the copy on the server is the one the team edits
+mkdir -p "$ETC/intake"; chown root:www-data "$ETC/intake"; chmod 750 "$ETC/intake"
+for f in "$REPO"/server/intake/*.json; do
+  [ -e "$f" ] || continue
+  dest="$ETC/intake/$(basename "$f")"
+  if [ ! -f "$dest" ]; then cp "$f" "$dest"; chown root:www-data "$dest"; chmod 640 "$dest"; ok "new routing file $dest"; fi
+done
+
 LANDING=$(envval LANDING_DOMAIN)
 if [ -n "$LANDING" ] && [ -d "$(docroot_of "$LANDING")" ]; then
   sync_dir "$REPO/build/landing/" "$LANDING"; ok "home page -> $LANDING"
