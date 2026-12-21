@@ -19,6 +19,9 @@ HEX = re.compile(r'^#[0-9a-fA-F]{6}$')
 USERNAME = re.compile(r'^[a-z0-9._-]{3,30}$')
 FILEKEY = re.compile(r'^[A-Za-z0-9_-]{20,64}$')
 intake_throttle = Throttle(30, 3600)
+# personal colours: harmonious, and white initials stay readable on each (contrast 5:1 or more)
+PALETTE = ('#1d6b66', '#2e6b3f', '#4f6b2a', '#7d6414', '#9a5a1f', '#b0482f',
+           '#a8445f', '#8a3b5a', '#6c4f96', '#4b5aa0', '#2f5f9e', '#4a5d70')
 
 
 def bad(msg, code=400):
@@ -56,6 +59,7 @@ def session_payload(p, u):
         'rooms': db.rows('SELECT id, name FROM rooms WHERE practice_id = :p AND active = 1 ORDER BY sort_order, id', p=p['id']),
         'blocks': blocks_of(p['id']),
         'vapid_public_key': settings.VAPID_PUBLIC_KEY,
+        'palette': PALETTE,
     }
 
 
@@ -466,6 +470,18 @@ def put_prefs(body: Prefs, u=Depends(current_user)):
     db.run('UPDATE notification_prefs SET push_enabled = :a, email_chat = :b, email_request = :c WHERE user_id = :u',
            a=int(body.push_enabled), b=int(body.email_chat), c=int(body.email_request), u=u['id'])
     return _prefs(u['id'])
+
+
+class MyColor(BaseModel):
+    color: str
+
+
+@api.put('/me/color')
+def put_color(body: MyColor, u=Depends(current_user)):
+    if body.color.lower() not in PALETTE:
+        bad('Kies een kleur uit het palet.')
+    db.run('UPDATE users SET color = :c WHERE id = :u', c=body.color.lower(), u=u['id'])
+    return {'color': body.color.lower()}
 
 
 class PushKeys(BaseModel):

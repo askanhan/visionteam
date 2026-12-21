@@ -183,6 +183,47 @@
       </div>
     </template>
   </section>
+
+  <!-- ============ DOCUMENTEN ============ -->
+  <section x-show="tab==='documenten'">
+    <p class="note" x-show="demo">In de demo kan je de voorbeelddocumenten bekijken. Toevoegen of wijzigen kan hier niet.</p>
+    <div class="chips" role="group" aria-label="Filter op tag">
+      <button class="chip" :aria-pressed="!dtag" @click="setTag(null)">Alle</button>
+      <template x-for="t in dview.tags" :key="t.id">
+        <button class="chip tagc" :style="'--tc:'+t.color" :aria-pressed="dtag===t.id" @click="setTag(t.id)"><i></i><span x-text="t.name"></span><span class="n" x-text="t.count"></span></button>
+      </template>
+      <button class="chip add" x-show="!demo" @click="ntag={name:'',color:TAG_COLORS[dview.tags.length % TAG_COLORS.length]};sheet='doctag'">+ Tag</button>
+    </div>
+    <div class="drow">
+      <nav class="crumbs" aria-label="Map" x-show="!dtag">
+        <button @click="openFolder(null)" :aria-current="!dfolder&&'page'">Documenten</button>
+        <template x-for="c in dview.path" :key="c.id"><span>/<button @click="openFolder(c.id)" x-text="c.name"></button></span></template>
+      </nav>
+      <span class="crumbs" x-show="dtag"><span x-text="'Alle mappen, tag '+tagOf(dtag).name"></span></span>
+      <label class="sortby">Sorteer
+        <select x-model="dsort"><option value="nieuw">Nieuwste eerst</option><option value="naam">Naam</option><option value="type">Type</option></select>
+      </label>
+    </div>
+    <div class="list">
+      <template x-for="f in dview.folders" :key="'f'+f.id">
+        <button class="th" @click="openFolder(f.id)"><span class="ic fold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="tx"><b x-text="f.name"></b><span x-text="f.count+(f.count===1?' item':' items')"></span></span></button>
+      </template>
+      <template x-for="d in sortedDocs()" :key="'d'+d.id">
+        <button class="th doc" @click="openDoc(d)">
+          <span class="ic ext" x-text="d.ext"></span>
+          <span class="tx"><b x-text="d.title"></b><span x-text="size(d.size)+' · '+day(d.created_at)+(dtag&&d.folder_name?' · '+d.folder_name:'')"></span>
+            <span class="dtags" x-show="d.tags.length"><template x-for="tid in d.tags" :key="tid"><i :style="'--tc:'+tagOf(tid).color" x-text="tagOf(tid).name"></i></template></span>
+          </span>
+        </button>
+      </template>
+      <div class="empty" x-show="!dview.folders.length && !dview.docs.length" x-text="dtag ? 'Geen documenten met deze tag.' : 'Deze map is nog leeg.'"></div>
+      <button class="chip add" style="justify-self:center" x-show="!demo && dview.folder && !dview.folders.length && !dview.docs.length" @click="deleteFolder()">Lege map verwijderen</button>
+    </div>
+    <div class="fabs" x-show="!demo">
+      <button class="btn fab2" @click="nf={name:''};sheet='docnf'">+ Map</button>
+      <button class="btn" @click="startUpload()">+ Document</button>
+    </div>
+  </section>
   </main>
 
   <!-- ============ TAB BAR ============ -->
@@ -190,6 +231,7 @@
     <button :aria-current="tab==='agenda'&&'page'" @click="go('agenda')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Agenda</button>
     <button :aria-current="tab==='aanmeldingen'&&'page'" @click="go('aanmeldingen')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>Aanmeldingen<span class="badge" x-show="counts.open+counts.mine_new" x-text="counts.open+counts.mine_new"></span></button>
     <button :aria-current="tab==='chat'&&'page'" @click="go('chat')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/></svg>Chat<span class="badge" x-show="counts.unread" x-text="counts.unread"></span></button>
+    <button :aria-current="tab==='documenten'&&'page'" @click="go('documenten')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>Documenten</button>
   </nav>
 
   <!-- ============ SHEETS ============ -->
@@ -270,10 +312,69 @@
       </form>
     </template>
 
+    <!-- document: add -->
+    <template x-if="sheet==='docup' && up">
+      <form style="display:grid;gap:14px" @submit.prevent="uploadDoc()">
+        <h3>Document toevoegen</h3>
+        <p class="hint" x-text="'In: '+here()"></p>
+        <label class="pickf"><input type="file" :accept="DOC_ACCEPT" @change="pickDoc($event)"><span x-text="up.file ? up.file.name+' · '+size(up.file.size) : 'Kies een bestand (max. 15 MB)'"></span></label>
+        <label class="f">Titel<input class="in" x-model="up.title" maxlength="160" placeholder="Bijv. Intakeprotocol"></label>
+        <div class="f" x-show="dview.tags.length"><span>Tags</span>
+          <div class="tagpick"><template x-for="t in dview.tags" :key="t.id"><button type="button" class="chip tagc" :style="'--tc:'+t.color" :aria-pressed="up.tags.includes(t.id)" @click="toggleIn(up.tags,t.id)"><i></i><span x-text="t.name"></span></button></template></div>
+        </div>
+        <p class="hint">PDF, Word, Excel, PowerPoint, OpenDocument, tekst, CSV of foto. Alleen voor praktijkdocumenten, geen cliëntdossiers.</p>
+        <button class="btn" :disabled="!up.file||dbusy" x-text="dbusy ? 'Bezig met uploaden…' : 'Toevoegen'"></button>
+      </form>
+    </template>
+
+    <!-- document: new folder -->
+    <template x-if="sheet==='docnf' && nf">
+      <form style="display:grid;gap:14px" @submit.prevent="createFolder()">
+        <h3>Nieuwe map</h3>
+        <p class="hint" x-text="'In: '+here()"></p>
+        <label class="f">Naam<input class="in" x-model="nf.name" maxlength="80" placeholder="Bijv. Formulieren" required></label>
+        <button class="btn">Map maken</button>
+      </form>
+    </template>
+
+    <!-- document: new tag -->
+    <template x-if="sheet==='doctag' && ntag">
+      <form style="display:grid;gap:14px" @submit.prevent="createTag()">
+        <h3>Nieuwe tag</h3>
+        <label class="f">Naam<input class="in" x-model="ntag.name" maxlength="40" placeholder="Bijv. Privacy" required></label>
+        <div class="f"><span>Kleur</span>
+          <div class="swatches" role="radiogroup" aria-label="Kleur"><template x-for="c in TAG_COLORS" :key="c"><button type="button" role="radio" :aria-checked="ntag.color===c" :style="'--tc:'+c" @click="ntag.color=c" :aria-label="'Kleur '+c"></button></template></div>
+        </div>
+        <button class="btn">Tag maken</button>
+      </form>
+    </template>
+
+    <!-- document: details -->
+    <template x-if="sheet==='doc' && cd">
+      <div style="display:grid;gap:14px">
+        <h3 x-text="cd.title"></h3>
+        <p class="hint" x-text="cd.file_name+' · '+size(cd.size)+' · '+day(cd.created_at)+' · '+user(cd.uploaded_by).full_name"></p>
+        <template x-if="cd.url"><div style="display:grid;gap:10px"><a class="btn" :href="cd.url" target="_blank" rel="noopener">Openen</a><a class="btn ghost" :href="cd.url+'?download=1'">Downloaden</a></div></template>
+        <p class="note" x-show="!cd.url">Voorbeelddocument: in de demo kan je het niet openen.</p>
+        <label class="f" x-show="!demo">Titel<input class="in" x-model="cd.edTitle" maxlength="160"></label>
+        <div class="f" x-show="dview.tags.length"><span>Tags</span>
+          <div class="tagpick"><template x-for="t in dview.tags" :key="t.id"><button type="button" class="chip tagc" :style="'--tc:'+t.color" :aria-pressed="cd.tags.includes(t.id)" :disabled="demo" @click="toggleIn(cd.tags,t.id)"><i></i><span x-text="t.name"></span></button></template></div>
+        </div>
+        <button class="btn" x-show="!demo" @click="saveDoc()">Opslaan</button>
+        <button class="btn warn" x-show="canDel(cd)" @click="deleteDoc()" x-text="cd.sure ? 'Zeker? Tik nog eens om te verwijderen' : 'Verwijderen'"></button>
+      </div>
+    </template>
+
     <!-- settings -->
     <template x-if="sheet==='settings'">
       <div style="display:grid;gap:14px">
         <div style="display:flex;gap:12px;align-items:center"><span class="av" :style="'background:'+me.color" x-text="me.initials"></span><div><h3 x-text="me.full_name"></h3><span class="hint" x-text="(me.role==='admin'?'Beheerder':'Lid')+' · '+me.username"></span></div></div>
+
+        <div class="sec">Mijn kleur</div>
+        <div class="swatches mine" role="radiogroup" aria-label="Mijn kleur in de agenda">
+          <template x-for="c in palette" :key="c"><button type="button" role="radio" :aria-checked="me.color===c" :style="'--tc:'+c" @click="setColor(c)" :aria-label="'Kleur '+c"><span x-show="me.color===c" x-text="me.initials"></span></button></template>
+        </div>
+        <p class="hint">Zo zien je collega's jouw reservaties in de agenda.</p>
 
         <div class="sec">Meldingen</div>
         <label class="sw"><span>Pushmeldingen op dit toestel<small>Nieuwe aanmeldingen en chatberichten</small></span><input type="checkbox" x-model="prefs.push_enabled" @change="togglePush()"></label>

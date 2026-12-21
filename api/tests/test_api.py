@@ -343,3 +343,105 @@ def test_demo_tenant_has_no_accounts(capsys):
 def test_migrate_is_idempotent(capsys):
     cli.main(['migrate'])
     assert 'up to date' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- sundays and documents
+def test_sunday_is_open(psy):
+    c, _ = psy
+    d = date.today() + timedelta(days=(6 - date.today().weekday()) % 7 or 7)   # next Sunday
+    assert d.isoweekday() == 7
+    r = c.post('/api/bookings', json={'date': d.isoformat(), 'room_id': c.get('/api/session').json()['rooms'][1]['id'],
+                                      'slot': 0, 'start': '08:00', 'end': '12:00', 'user_id': 0})
+    assert r.status_code == 200, r.text
+    assert all(7 in b['weekdays'] for b in c.get('/api/session').json()['blocks'])
+
+
+PDF = b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
+
+
+@pytest.fixture(scope='module')
+def docteam(capsys_module=None):
+    import contextlib, io as _io
+    buf = _io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        cli.main(['new-tenant', '--slug', 'docs', '--name', 'Praktijk Docs', '--domain', 'docs.visionteam.be', '--color', '#1d6b66',
+                  '--admin-user', 'boss', '--admin-name', 'Bo Baas'])
+    pw = buf.getvalue().split('temporary password: ')[1].split()[0]
+    base = 'http://docs.visionteam.be'
+    a, _ = login('boss', pw, base=base)
+    r = a.post('/api/admin/users', json={'username': 'mem', 'full_name': 'Mo Lid', 'role': 'member', 'password': 'lid-wachtwoord-1'})
+    assert r.status_code == 200, r.text
+    m, _ = login('mem', 'lid-wachtwoord-1', base=base)
+    return a, m
+
+
+def test_documents_flow(docteam):
+    a, m = docteam
+    f = m.post('/api/docs/folders', json={'name': 'Protocollen'}).json()
+    sub = m.post('/api/docs/folders', json={'name': 'Intake', 'parent_id': f['id']}).json()
+    t1 = m.post('/api/docs/tags', json={'name': 'Privacy'}).json()
+    t2 = m.post('/api/docs/tags', json={'name': 'Formulier', 'color': '#2f4fa2'}).json()
+    assert m.post('/api/docs/tags', json={'name': 'Privacy'}).status_code == 409
+    r = m.post('/api/docs', data={'title': 'GDPR-afspraken', 'folder_id': str(sub['id']), 'tags': f"{t1['id']},{t2['id']},99999"},
+               files={'file': ('gdpr.pdf', PDF, 'application/pdf')})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d['folder_id'] == sub['id'] and sorted(d['tags']) == sorted([t1['id'], t2['id']]) and d['ext'] == 'pdf'
+    m.post('/api/docs', data={'tags': str(t2['id'])}, files={'file': ('lijst.csv', b'naam;tel\nA;1\n', 'text/csv')})
+    # listing: root shows the folder, the subfolder shows the file with its path
+    root = m.get('/api/docs').json()
+    assert [x['name'] for x in root['folders']] == ['Protocollen'] and root['folders'][0]['count'] == 1 and len(root['docs']) == 1
+    inner = m.get(f"/api/docs?folder={sub['id']}").json()
+    assert [x['name'] for x in inner['path']] == ['Protocollen', 'Intake'] and inner['docs'][0]['title'] == 'GDPR-afspraken'
+    # a tag shows its documents from every folder
+    assert len(m.get(f"/api/docs?tag={t2['id']}").json()['docs']) == 2
+    assert {t['name']: t['count'] for t in root['tags']} == {'Formulier': 2, 'Privacy': 1}
+    # the file itself
+    fr = m.get(d['url'])
+    assert fr.status_code == 200 and fr.content == PDF and fr.headers['content-type'] == 'application/pdf'
+    assert 'inline' in fr.headers['content-disposition']
+    assert 'attachment' in m.get(d['url'] + '?download=1').headers['content-disposition']
+    # edit tags and move to top level
+    e = m.patch(f"/api/docs/{d['id']}", json={'tags': [t1['id']], 'move': True, 'folder_id': None}).json()
+    assert e['tags'] == [t1['id']] and e['folder_id'] is None
+    # folder with content cannot be removed; the admin can remove a member's document
+    assert m.delete(f"/api/docs/folders/{f['id']}").status_code == 409
+    assert a.delete(f"/api/docs/{d['id']}").status_code == 200
+    assert m.get(d['url']).status_code == 404
+
+
+def test_documents_rejects_bad_files(docteam):
+    _, m = docteam
+    up = lambda name, raw: m.post('/api/docs', files={'file': (name, raw, 'application/octet-stream')})
+    assert up('script.html', b'<script>alert(1)</script>').status_code == 415
+    assert up('page.svg', b'<svg/>').status_code == 415
+    assert up('fake.pdf', b'MZ\x90\x00 not a pdf').status_code == 415
+    assert up('leeg.pdf', b'').status_code == 400
+    big = b'%PDF-' + b'0' * (15 * 1024 * 1024)
+    assert up('groot.pdf', big).status_code == 413
+    ok = up('notitie.txt', 'Afspraken team\n'.encode())
+    assert ok.status_code == 200
+    # an attachment for text, with a sandbox so the browser never runs it as a page
+    fr = m.get(ok.json()['url'])
+    assert 'attachment' in fr.headers['content-disposition'] and 'sandbox' in fr.headers['content-security-policy']
+
+
+def test_documents_isolated_and_demo_read_only(docteam, admin):
+    _, m = docteam
+    did = m.post('/api/docs', files={'file': ('a.txt', b'x', 'text/plain')}).json()['id']
+    demo, _ = admin                       # logged in on the demo practice of the test data
+    assert demo.get(f'/api/docs/{did}/file').status_code == 404
+    assert demo.get('/api/docs').status_code == 200
+    assert demo.post('/api/docs/folders', json={'name': 'X'}).status_code == 403
+    assert demo.post('/api/docs/tags', json={'name': 'X'}).status_code == 403
+    assert demo.post('/api/docs', files={'file': ('a.txt', b'x', 'text/plain')}).status_code == 403
+    assert client('http://docs.visionteam.be').get('/api/docs').status_code == 401
+
+
+def test_own_colour(camille):
+    c, s = camille
+    pal = s['palette']
+    assert len(pal) == 12
+    assert c.put('/api/me/color', json={'color': pal[3]}).json()['color'] == pal[3]
+    assert c.get('/api/session').json()['user']['color'] == pal[3]
+    assert c.put('/api/me/color', json={'color': '#ff00ff'}).status_code == 400

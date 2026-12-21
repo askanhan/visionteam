@@ -26,6 +26,9 @@ if [ -f "$SITES" ]; then
   while read -r d; do
     case "$d" in ''|'#'*) continue;; esac
     sync_dir "$REPO/build/web/" "$d"; ok "$d"; n=$((n+1))
+    # keep Apache files written by new-tenant.sh in step with the template (upload limits, headers)
+    conf=/etc/apache2/sites-available/$d.conf
+    if [ -f "$conf" ] && grep -q 'Vision Team practice' "$conf"; then render_vhost "$REPO/server/apache/app.conf.tpl" "$d" "$(docroot_of "$d")"; fi
   done < "$SITES"
 fi
 [ $n -gt 0 ] || ok "no practices yet (scripts/new-tenant.sh adds them)"

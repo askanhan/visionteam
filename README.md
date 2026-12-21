@@ -100,6 +100,15 @@ sudo bash /opt/visionteam/scripts/deploy.sh
 git pull, build, Python paketleri, yeni migration'lar, uygulamanın tüm praktijklere ve ana sayfaya kopyalanması,
 API yeniden başlatma ve kontrol. Telefonlar yeni sürümü bir sonraki açılışta alır.
 
+## Documenten
+
+Her praktijkin kendi dosya alanı: iç içe klasörler, renkli tag'ler (tag'e basınca tüm klasörlerdeki belgeler gelir),
+ada, tarihe veya türe göre sıralama. Dosya başına en fazla 15 MB (`DOC_MAX_MB`); sadece PDF, Word, Excel, PowerPoint,
+OpenDocument, RTF, TXT, CSV ve fotoğraf (dosyanın ilk baytları da kontrol edilir). Dosyalar web klasörünün dışında,
+`/var/lib/visionteam/uploads/<praktijk>/docs/` altında durur ve sadece o praktijkin giriş yapmış üyelerine verilir.
+Herkes ekleyebilir; silmek ekleyene veya bir beheerder'e açık. Demo praktijkte belge eklemek, değiştirmek veya silmek
+sunucu tarafında da kapalıdır; demo sadece tarayıcıdaki örnek belgeleri gösterir.
+
 ## Günlük komutlar
 
 ```bash

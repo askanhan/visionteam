@@ -18,7 +18,8 @@ BRAND_DIR = Path(os.environ.get('BRAND_DIR', '/var/lib/visionteam/brands'))
 SQL_DIR = REPO_DIR / 'sql'
 COOKIE_SECURE = _bool('COOKIE_SECURE', True)          # false only for local testing over http
 SESSION_DAYS = int(os.environ.get('SESSION_DAYS', '30'))
-MAX_UPLOAD_MB = int(os.environ.get('MAX_UPLOAD_MB', '10'))
+MAX_UPLOAD_MB = int(os.environ.get('MAX_UPLOAD_MB', '10'))      # chat photos
+DOC_MAX_MB = int(os.environ.get('DOC_MAX_MB', '15'))            # documents
 PRACTICE_TZ_DEFAULT = 'Europe/Brussels'
 
 SMTP_HOST = os.environ.get('SMTP_HOST', '')

@@ -7,7 +7,10 @@
   const isoDow = d => ((d.getDay() + 6) % 7) + 1;
   const LANG = { nl: 'Nederlands', fr: 'Frans', en: 'Engels', tr: 'Turks', de: 'Duits', ar: 'Arabisch' };
   const STATUS = { nieuw: 'Nieuw', toegewezen: 'Toegewezen', gecontacteerd: 'Gecontacteerd', ingepland: 'Ingepland', afgesloten: 'Afgesloten' };
-  const TABS = { agenda: 'Agenda', aanmeldingen: 'Aanmeldingen', chat: 'Chat' };
+  const TABS = { agenda: 'Agenda', aanmeldingen: 'Aanmeldingen', chat: 'Chat', documenten: 'Documenten' };
+  const DOC_MAX = 15 * 1024 * 1024;
+  const DOC_ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.csv,.png,.jpg,.jpeg,.heic';
+  const TAG_COLORS = ['#1d6b66', '#2f4fa2', '#8a3b5a', '#9a5a1f', '#5d716f', '#c4553d', '#6c4f96', '#3b4a2b'];
 
   /* downscale photos before upload: max 1600px, JPEG, strips EXIF/location */
   async function shrink(file) {
@@ -26,9 +29,11 @@
 
   document.addEventListener('alpine:init', () => {
     Alpine.data('planner', () => ({
-      cfg: C, demo: false, booting: true, vapid: '',
+      cfg: C, demo: false, palette: [], booting: true, vapid: '',
       brand: { name: '', short_name: '', logo: '/api/brand/logo.png', mark: '/api/brand/mark.png', known: true },
-      STATUS, LANG, TABS,
+      STATUS, LANG, TABS, DOC_ACCEPT, TAG_COLORS,
+      // documents
+      dfolder: null, dtag: null, dsort: 'nieuw', dview: { folder: null, path: [], folders: [], docs: [], tags: [] }, dbusy: false, up: null, nf: null, ntag: null, cd: null,
       // session
       authed: false, me: null, practice: null, users: [], rooms: [], blocks: [],
       lu: '', lp: '', lerr: '', busy: false,
@@ -63,7 +68,7 @@
         setInterval(() => { if (this.authed && !document.hidden && this.tab === 'chat') this.pollChat(); }, 8000);
       },
       apply(s) {
-        this.vapid = s.vapid_public_key || ''; this.me = s.user; this.authed = true; this.practice = s.practice; this.users = s.users; this.rooms = s.rooms; this.blocks = s.blocks;
+        this.vapid = s.vapid_public_key || ''; this.palette = s.palette || []; this.me = s.user; this.authed = true; this.practice = s.practice; this.users = s.users; this.rooms = s.rooms; this.blocks = s.blocks;
         this.loadedRange = ''; this.loadTab();
         this.pollCounts();
         API.prefs().then(p => this.prefs = p).catch(() => {});
@@ -83,7 +88,7 @@
       },
       refresh() { this.loadedRange = ''; this.loadTab(); this.pollCounts(); },
       go(t) { this.tab = t; if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t); if (t !== 'chat') this.thread = null; this.loadTab(); window.scrollTo(0, 0); },
-      loadTab() { if (!this.authed) return; if (this.tab === 'agenda') this.loadBookings(); if (this.tab === 'aanmeldingen') this.loadRequests(); if (this.tab === 'chat') this.loadThreads(); },
+      loadTab() { if (!this.authed) return; if (this.tab === 'agenda') this.loadBookings(); if (this.tab === 'aanmeldingen') this.loadRequests(); if (this.tab === 'chat') this.loadThreads(); if (this.tab === 'documenten') this.loadDocs(); },
       say(t) { this.toast = t; clearTimeout(this._t); this._t = setTimeout(() => this.toast = '', 2800); },
       fail(e) { this.say(e && e.message ? e.message : 'Er ging iets mis.'); },
       async pollCounts() {
@@ -200,11 +205,74 @@
         catch (e) { this.fail(e); }
       },
 
+      /* ---------------- documents ---------------- */
+      async loadDocs() { try { this.dview = await API.docs(this.dfolder, this.dtag); } catch (e) { this.fail(e); } },
+      openFolder(id) { this.dtag = null; this.dfolder = id; this.loadDocs(); },
+      setTag(id) { this.dtag = id && this.dtag !== id ? id : null; this.loadDocs(); },
+      tagOf(id) { return this.dview.tags.find(t => t.id === id) || { name: '', color: '#8a9a99' }; },
+      sortedDocs() {
+        const d = [...this.dview.docs], byName = (a, b) => a.title.localeCompare(b.title, 'nl');
+        if (this.dsort === 'naam') d.sort(byName);
+        else if (this.dsort === 'type') d.sort((a, b) => a.ext.localeCompare(b.ext) || byName(a, b));
+        else d.sort((a, b) => b.created_at.localeCompare(a.created_at));
+        return d;
+      },
+      size(n) { return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' kB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB'; },
+      day(t) { return this.fmt(new Date(t), { day: 'numeric', month: 'short', year: 'numeric' }); },
+      here() { return this.dtag ? 'Documenten' : ['Documenten', ...this.dview.path.map(c => c.name)].join(' / '); },
+      toggleIn(arr, id) { const i = arr.indexOf(id); if (i < 0) arr.push(id); else arr.splice(i, 1); },
+      startUpload() { this.up = { file: null, title: '', tags: this.dtag ? [this.dtag] : [] }; this.sheet = 'docup'; },
+      pickDoc(e) {
+        const f = e.target.files[0]; if (!f) return;
+        if (f.size > DOC_MAX) { e.target.value = ''; this.say('Maximaal 15 MB per bestand.'); return; }
+        this.up.file = f; if (!this.up.title) this.up.title = f.name.replace(/\.[^.]+$/, '');
+      },
+      async uploadDoc() {
+        if (!this.up.file || this.dbusy) return;
+        this.dbusy = true;
+        try {
+          await API.uploadDoc(this.up.file, { title: this.up.title.trim(), folder_id: this.dtag ? '' : this.dfolder, tags: this.up.tags });
+          this.sheet = null; this.say('Document toegevoegd'); this.loadDocs();
+        } catch (e) { this.fail(e); }
+        this.dbusy = false;
+      },
+      async createFolder() {
+        if (!this.nf.name.trim()) return;
+        try { await API.createFolder(this.nf.name.trim(), this.dtag ? null : this.dfolder); this.sheet = null; this.dtag = null; this.loadDocs(); }
+        catch (e) { this.fail(e); }
+      },
+      async deleteFolder() {
+        const f = this.dview.folder; if (!f) return;
+        try { await API.deleteFolder(f.id); this.say('Map verwijderd'); this.openFolder(f.parent_id); } catch (e) { this.fail(e); }
+      },
+      async createTag() {
+        if (!this.ntag.name.trim()) return;
+        try { await API.createTag(this.ntag.name.trim(), this.ntag.color); this.sheet = null; this.loadDocs(); } catch (e) { this.fail(e); }
+      },
+      openDoc(d) { this.cd = { ...d, tags: [...d.tags], edTitle: d.title, sure: false }; this.sheet = 'doc'; },
+      canDel(d) { return !this.demo && (d.uploaded_by === this.me.id || this.me.role === 'admin'); },
+      async saveDoc() {
+        try { await API.updateDoc(this.cd.id, { title: this.cd.edTitle.trim() || this.cd.title, tags: this.cd.tags }); this.sheet = null; this.say('Opgeslagen'); this.loadDocs(); }
+        catch (e) { this.fail(e); }
+      },
+      async deleteDoc() {
+        if (!this.cd.sure) { this.cd.sure = true; return; }
+        try { await API.deleteDoc(this.cd.id); this.sheet = null; this.say('Document verwijderd'); this.loadDocs(); } catch (e) { this.fail(e); }
+      },
+
       /* ---------------- settings ---------------- */
       async openSettings() {
         this.sheet = 'settings';
         API.ical().then(r => this.icalUrl = r.url).catch(() => {});
         if (this.me.role === 'admin') API.adminUsers().then(r => this.adminList = r).catch(() => {});
+      },
+      async setColor(c) {
+        if (c === this.me.color) return;
+        try {
+          await API.setColor(c); this.me.color = c;
+          const u = this.users.find(x => x.id === this.me.id); if (u) u.color = c;
+          this.say('Je kleur is aangepast');
+        } catch (e) { this.fail(e); }
       },
       async savePrefs() { try { this.prefs = await API.savePrefs(this.prefs); this.say('Opgeslagen'); } catch (e) { this.fail(e); } },
       async togglePush() {

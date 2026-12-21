@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .brand import router as brand_router
+from .docs import router as docs_router
 from .routes import api
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s %(message)s')
@@ -53,4 +54,5 @@ async def server_error(request, exc):
 
 
 app.include_router(brand_router)
+app.include_router(docs_router)
 app.include_router(api)

@@ -42,7 +42,7 @@
     ProxyPassReverse /api/ http://127.0.0.1:8010/api/
     RequestHeader set X-Forwarded-Proto "https"
     <Location /api/>
-        LimitRequestBody 12582912
+        LimitRequestBody 17825792
     </Location>
 
     SSLEngine on

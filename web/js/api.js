@@ -53,11 +53,24 @@
     markRead: (tid, last_id) => req('POST', `/threads/${tid}/read`, { last_id }),
     prefs: () => req('GET', '/me/prefs'),
     savePrefs: p => req('PUT', '/me/prefs', p),
+    setColor: color => req('PUT', '/me/color', { color }),
     pushSubscribe: sub => req('POST', '/push/subscribe', sub),
     ical: () => req('GET', '/me/ical'),
     adminUsers: () => req('GET', '/admin/users'),
     createUser: u => req('POST', '/admin/users', u),
-    updateUser: (id, patch) => req('PATCH', `/admin/users/${id}`, patch)
+    updateUser: (id, patch) => req('PATCH', `/admin/users/${id}`, patch),
+    docs: (folder, tag) => req('GET', '/docs' + (tag ? '?tag=' + tag : folder ? '?folder=' + folder : '')),
+    uploadDoc: (file, m) => {
+      const f = new FormData(); f.append('file', file, file.name); f.append('title', m.title || '');
+      f.append('folder_id', m.folder_id || ''); f.append('tags', (m.tags || []).join(','));
+      return req('POST', '/docs', f, true);
+    },
+    updateDoc: (id, patch) => req('PATCH', `/docs/${id}`, patch),
+    deleteDoc: id => req('DELETE', `/docs/${id}`),
+    createFolder: (name, parent_id) => req('POST', '/docs/folders', { name, parent_id }),
+    deleteFolder: id => req('DELETE', `/docs/folders/${id}`),
+    createTag: (name, color) => req('POST', '/docs/tags', { name, color }),
+    deleteTag: id => req('DELETE', `/docs/tags/${id}`)
   };
 
   /* ------------------------------------------------------------------ */
@@ -76,11 +89,26 @@
     ],
     rooms: [{ id: 1, name: 'Kamer 1' }, { id: 2, name: 'Kamer 2' }, { id: 3, name: 'Kamer 3' }],
     blocks: [
-      { slot: 0, label: 'Ochtend', weekdays: [1, 2, 3, 4, 5, 6], options: [{ start: '08:00', end: '12:00', default: true }] },
-      { slot: 1, label: 'Namiddag', weekdays: [1, 2, 3, 4, 5, 6], options: [{ start: '12:00', end: '16:00', default: true }] },
-      { slot: 2, label: 'Avond', weekdays: [1, 2, 3, 4, 5, 6], options: [{ start: '16:00', end: '20:00', default: true }, { start: '17:00', end: '21:00' }] }
+      { slot: 0, label: 'Ochtend', weekdays: [1, 2, 3, 4, 5, 6, 7], options: [{ start: '08:00', end: '12:00', default: true }] },
+      { slot: 1, label: 'Namiddag', weekdays: [1, 2, 3, 4, 5, 6, 7], options: [{ start: '12:00', end: '16:00', default: true }] },
+      { slot: 2, label: 'Avond', weekdays: [1, 2, 3, 4, 5, 6, 7], options: [{ start: '16:00', end: '20:00', default: true }, { start: '17:00', end: '21:00' }] }
     ],
     bookings: [], requests: [], threads: [], messages: {}, reads: {},
+    // documents: sample data only, the demo can never add or change anything
+    folders: [{ id: 1, name: 'Protocollen', parent_id: null }, { id: 2, name: 'Formulieren', parent_id: null },
+      { id: 3, name: 'Teamoverleg', parent_id: null }, { id: 4, name: 'Intake', parent_id: 1 }],
+    tags: [{ id: 1, name: 'Privacy', color: '#8a3b5a' }, { id: 2, name: 'Intake', color: '#1d6b66' },
+      { id: 3, name: 'Administratie', color: '#9a5a1f' }, { id: 4, name: 'Supervisie', color: '#6c4f96' }],
+    docs: [
+      { id: 1, title: 'Privacyverklaring van de praktijk', file_name: 'privacyverklaring.pdf', ext: 'pdf', size: 184320, folder_id: null, uploaded_by: 1, days: 40, tags: [1] },
+      { id: 2, title: 'Kamerrooster en sleutels', file_name: 'kamerrooster.xlsx', ext: 'xlsx', size: 23552, folder_id: null, uploaded_by: 1, days: 3, tags: [3] },
+      { id: 3, title: 'Crisisprotocol en doorverwijzing', file_name: 'crisisprotocol.pdf', ext: 'pdf', size: 312320, folder_id: 1, uploaded_by: 1, days: 60, tags: [] },
+      { id: 4, title: 'Intakeprotocol volwassenen', file_name: 'intakeprotocol.docx', ext: 'docx', size: 48128, folder_id: 4, uploaded_by: 3, days: 21, tags: [2] },
+      { id: 5, title: 'Intakeformulier NL en FR', file_name: 'intakeformulier.pdf', ext: 'pdf', size: 96256, folder_id: 2, uploaded_by: 4, days: 14, tags: [2, 3] },
+      { id: 6, title: 'Toestemming behandeling minderjarigen', file_name: 'toestemming-minderjarigen.pdf', ext: 'pdf', size: 88064, folder_id: 2, uploaded_by: 1, days: 30, tags: [1, 3] },
+      { id: 7, title: 'Verslag teamoverleg december', file_name: 'teamoverleg-december.docx', ext: 'docx', size: 30720, folder_id: 3, uploaded_by: 2, days: 6, tags: [4] },
+      { id: 8, title: 'Supervisieafspraken 2027', file_name: 'supervisie-2027.pdf', ext: 'pdf', size: 65536, folder_id: 3, uploaded_by: 1, days: 1, tags: [4] }
+    ],
     prefs: { push_enabled: true, email_chat: true, email_request: true },
     me: null, seq: 1000
   };
@@ -106,7 +134,8 @@
     };
     D.reads = { 1: 2, 2: 4, 3: 5 };
   })();
-  const sessionPayload = () => ({ user: D.me, practice: D.practice, users: D.users.filter(u => u.active), rooms: D.rooms, blocks: D.blocks });
+  const sessionPayload = () => ({ user: D.me, practice: D.practice, users: D.users.filter(u => u.active), rooms: D.rooms, blocks: D.blocks, palette: ['#1d6b66', '#2e6b3f', '#4f6b2a', '#7d6414', '#9a5a1f', '#b0482f', '#a8445f', '#8a3b5a', '#6c4f96', '#4b5aa0', '#2f5f9e', '#4a5d70'] });
+  const readOnly = () => Promise.reject(new ApiError(403, 'In de demo kan je geen documenten toevoegen of wijzigen.'));
   const need = () => { if (!D.me) { window.dispatchEvent(new Event('planner:unauthorized')); throw new ApiError(401, 'Je bent afgemeld.'); } };
   const unreadOf = t => (D.messages[t.id] || []).filter(m => m.id > (D.reads[t.id] || 0) && m.user_id !== D.me.id).length;
 
@@ -172,7 +201,21 @@
     },
     async markRead(tid, last) { need(); D.reads[tid] = Math.max(D.reads[tid] || 0, last || 0); return wait({ ok: true }, 0); },
     async prefs() { need(); return wait(D.prefs, 0); },
+    async docs(folder, tag) {
+      need();
+      const out = d => ({ ...d, url: null, folder_name: (D.folders.find(f => f.id === d.folder_id) || {}).name || null, created_at: iso(now - d.days * 24 * H) });
+      const tags = D.tags.map(t => ({ ...t, count: D.docs.filter(d => d.tags.includes(t.id)).length }));
+      if (tag) return wait({ folder: null, path: [], folders: [], tags, docs: D.docs.filter(d => d.tags.includes(tag)).map(out) });
+      const f = D.folders.find(x => x.id === folder) || null, path = [];
+      for (let x = f; x; x = D.folders.find(y => y.id === x.parent_id)) path.unshift({ id: x.id, name: x.name });
+      const id = f ? f.id : null;
+      return wait({ folder: f, path, tags, docs: D.docs.filter(d => d.folder_id === id).map(out),
+        folders: D.folders.filter(x => x.parent_id === id).map(x => ({ ...x, count: D.docs.filter(d => d.folder_id === x.id).length + D.folders.filter(y => y.parent_id === x.id).length })) });
+    },
+    uploadDoc() { return readOnly(); }, updateDoc() { return readOnly(); }, deleteDoc() { return readOnly(); },
+    createFolder() { return readOnly(); }, deleteFolder() { return readOnly(); }, createTag() { return readOnly(); }, deleteTag() { return readOnly(); },
     async savePrefs(p) { need(); Object.assign(D.prefs, p); return wait(D.prefs); },
+    async setColor(color) { need(); D.me.color = color; return wait({ color }); },
     async pushSubscribe() { need(); return wait({ ok: true }); },
     async ical() { need(); return wait({ url: 'webcal://' + location.host + '/api/ical/' + D.me.username + '-voorbeeld.ics' }); },
     async adminUsers() { need(); return wait(D.users); },
