@@ -1,0 +1,5 @@
+{
+  "--pri": "#2f4fa2", "--pri-d": "#243d80", "--mint": "#9db4ea", "--tint": "#e8eefb", "--bg": "#f4f6fb",
+  "--ink": "#1e294a", "--mute": "#5e6a8c", "--line": "#d8e0f3", "--acc": "#e0743a", "--acc-t": "#fdebe0",
+  "headings": "sans", "mark": "square"
+}

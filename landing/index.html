@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vision Team: agenda, aanmeldingen en teamchat voor je praktijk</title>
+<meta name="description" content="Vision Team is een eenvoudige app voor groepspraktijken: kamers reserveren, aanmeldingen verdelen en samenwerken in een teamchat. Een initiatief van Vision Tree.">
+<meta name="theme-color" content="#2f4fa2">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<style>
+@font-face{font-family:Nunito;font-weight:400;font-display:swap;src:url(fonts/nunito-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-weight:700;font-display:swap;src:url(fonts/nunito-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-weight:800;font-display:swap;src:url(fonts/nunito-latin-800-normal.woff2) format('woff2')}
+:root{--pri:#2f4fa2;--pri-d:#243d80;--tint:#e8eefb;--bg:#f4f6fb;--ink:#1e294a;--mute:#5e6a8c;--acc:#e0743a}
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.6 Nunito,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--pri)}
+.wrap{max-width:980px;margin:0 auto;padding:0 22px}
+header{padding:22px 0}
+header img{height:52px;width:auto}
+.hero{padding:40px 0 56px}
+h1{font-size:clamp(32px,6vw,52px);line-height:1.08;margin:0 0 18px;font-weight:800;letter-spacing:-.01em;max-width:15ch}
+.lead{font-size:20px;color:var(--mute);max-width:56ch;margin:0 0 30px}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;min-height:52px;padding:0 24px;border-radius:12px;font-weight:800;text-decoration:none;background:var(--pri);color:#fff}
+.btn:hover{background:var(--pri-d)}
+.btn.ghost{background:#fff;color:var(--pri);box-shadow:inset 0 0 0 2px var(--tint)}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));padding-bottom:56px}
+.card{background:#fff;border-radius:16px;padding:24px;box-shadow:0 1px 2px rgba(30,41,74,.05),0 6px 20px rgba(30,41,74,.06)}
+.card h2{font-size:20px;margin:0 0 8px}
+.card p{margin:0;color:var(--mute)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--acc);margin-right:8px}
+.band{background:#fff;padding:44px 0}
+.band h2{margin:0 0 10px;font-size:26px}
+.band ul{margin:0;padding-left:20px;color:var(--mute)}
+.band li{margin:4px 0}
+footer{padding:30px 0 40px;color:var(--mute);font-size:15px}
+</style>
+</head>
+<body>
+<header><div class="wrap"><img src="img/logo.png" alt="Vision Team by Vision Tree" width="320" height="88"></div></header>
+
+<main>
+<section class="hero"><div class="wrap">
+  <h1>Je praktijk, je team, één eenvoudige app.</h1>
+  <p class="lead">Kamers reserveren, aanmeldingen verdelen en samenwerken in een teamchat. Gemaakt voor kleine en middelgrote groepspraktijken, in jullie eigen naam en kleuren.</p>
+  <div class="cta">
+    <a class="btn" href="https://demo.visionteam.be">Probeer de demo</a>
+    <a class="btn ghost" href="https://visiontree.be">Contact opnemen</a>
+  </div>
+</div></section>
+
+<section class="wrap grid" aria-label="Wat Vision Team doet">
+  <div class="card"><h2><span class="dot"></span>Agenda per kamer</h2><p>Ochtend, namiddag en avond, per dag of per week. Reeksen in één keer boeken, synchroon met Apple of Google Agenda.</p></div>
+  <div class="card"><h2><span class="dot"></span>Aanmeldingen</h2><p>Aanvragen van je website komen binnen in "Alle". Wie een aanmelding opneemt, ziet ze in "Mijn"; beheerders wijzen toe.</p></div>
+  <div class="card"><h2><span class="dot"></span>Teamchat</h2><p>Onderwerpen die iedereen kan openen, met foto's, meldingen op de gsm en e-mail bij nieuwe berichten.</p></div>
+</section>
+
+<section class="band"><div class="wrap">
+  <h2>Veilig en eenvoudig</h2>
+  <ul>
+    <li>Werkt als app op iPhone en Android, zonder app store.</li>
+    <li>Gehost in Europa, gegevens van elke praktijk strikt gescheiden.</li>
+    <li>Geen cliëntgegevens in meldingen of e-mails.</li>
+    <li>Eigen adres per praktijk, bijvoorbeeld <b>jouwpraktijk.visionteam.be</b>.</li>
+  </ul>
+</div></section>
+</main>
+
+<footer><div class="wrap">Vision Team is een initiatief van <a href="https://visiontree.be">Vision Tree</a>, Psychology and Technology Education Center, Brussel.</div></footer>
+</body>
+</html>

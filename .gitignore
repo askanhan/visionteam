@@ -1,0 +1,9 @@
+build/
+venv/
+__pycache__/
+*.pyc
+.env
+*.env
+!server/visionteam.env.example
+.DS_Store
+.pytest_cache/

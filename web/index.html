@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vision Team</title>
+<meta name="claude:search" content="Installable mobile app for group therapy practices. After logging in, staff switch between a room agenda with morning, afternoon and evening blocks in day or week view, a list of intake requests they can take on or assign, and a team chat with threads and photos. Each practice sees its own name, logo and colours; similar to a booking or scheduling app.">
+<meta name="description" content="Agenda, aanmeldingen en teamchat voor therapiepraktijken.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#2f4fa2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Vision Team">
+<link rel="manifest" href="/api/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/api/brand/favicon.png">
+<link rel="apple-touch-icon" href="/api/brand/apple-touch-icon.png">
+<link rel="preload" href="fonts/nunito-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css?v={{V}}">
+</head>
+<body x-data="planner">
+
+<!-- ================= BOOT ================= -->
+<div class="boot" x-show="booting"><img src="/api/brand/mark.png" alt="" width="96"></div>
+
+<!-- ================= LOGIN ================= -->
+<section class="login" x-show="!booting && !authed" x-cloak>
+  <div class="hero"><img :src="brand.logo" :alt="brand.name"></div>
+  <form @submit.prevent="login()" autocomplete="on">
+    <h1>Inloggen</h1>
+    <label class="f">Gebruikersnaam<input class="in" x-model="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label class="f">Wachtwoord<input class="in" type="password" x-model="lp" name="password" autocomplete="current-password" required></label>
+    <div class="err" x-show="lerr" x-text="lerr" role="alert"></div>
+    <button class="btn" type="submit" :disabled="busy">Inloggen</button>
+    <p class="hint" x-show="demo">Demo: <b>demo-admin</b> (beheerder) of <b>demo-psy</b>, wachtwoord <b>demo</b>.</p>
+    <p class="hint" x-show="!demo && brand.known">Geen account of wachtwoord vergeten? Vraag het aan een beheerder van de praktijk.</p>
+    <p class="hint warnt" x-show="!demo && !brand.known">Dit adres is nog niet gekoppeld aan een praktijk.</p>
+  </form>
+</section>
+
+<!-- ================= APP ================= -->
+<template x-if="authed">
+<div>
+  <div class="demo-bar" x-show="demo || (practice && practice.is_demo)">Demoversie met voorbeelddata</div>
+  <div class="offline" x-show="!online">Geen internetverbinding</div>
+  <header class="top">
+    <img class="mark" :src="brand.mark" alt="">
+    <div class="ttl">
+      <b x-text="brand.short_name || (practice && practice.short_name)"></b>
+      <span x-text="tab==='chat' && thread ? thread.title : TABS[tab]"></span>
+    </div>
+    <button class="chip" x-show="tab==='chat' && thread" @click="closeThread()">Terug</button>
+    <button class="av" :style="'background:'+me.color" @click="openSettings()" :aria-label="'Instellingen voor '+me.full_name" x-text="me.initials"></button>
+  </header>
+
+  <main>
+  <!-- ============ AGENDA ============ -->
+  <section x-show="tab==='agenda'">
+    <div class="seg" role="group" aria-label="Weergave">
+      <button :aria-pressed="view==='dag'" @click="setView('dag')">Dag</button>
+      <button :aria-pressed="view==='week'" @click="setView('week')">Week</button>
+    </div>
+    <div class="nav">
+      <button class="ibtn" @click="shift(-1)" aria-label="Vorige"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="when" @click="today()">
+        <b x-text="view==='dag' ? fmt(date,{weekday:'long',day:'numeric',month:'long'}) : 'Week '+weekNo(date)"></b>
+        <span x-text="view==='dag' ? (isToday(date)?'Vandaag':'Tik voor vandaag') : fmt(weekDays()[0]||date,{day:'numeric',month:'short'})+' – '+fmt(weekDays().at(-1)||date,{day:'numeric',month:'short'})"></span>
+      </button>
+      <button class="ibtn" @click="shift(1)" aria-label="Volgende"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div class="chips" role="group" aria-label="Kamer">
+      <button class="chip" :aria-pressed="room===0" @click="room=0">Alle kamers</button>
+      <template x-for="r in rooms" :key="r.id"><button class="chip" :aria-pressed="room===r.id" @click="room=r.id" x-text="r.name"></button></template>
+    </div>
+
+    <!-- day view -->
+    <div x-show="view==='dag'">
+      <div class="closed" x-show="!blocksOn(date).length">Op deze dag zijn er geen blokken.</div>
+      <div class="dgrid" x-show="blocksOn(date).length">
+        <div class="row" :style="'grid-template-columns:64px repeat('+shownRooms().length+',minmax(0,1fr))'">
+          <span></span><template x-for="r in shownRooms()" :key="r.id"><span class="hd" x-text="r.name"></span></template>
+        </div>
+        <template x-for="b in blocksOn(date)" :key="b.slot">
+          <div class="row" :style="'grid-template-columns:64px repeat('+shownRooms().length+',minmax(0,1fr))'">
+            <div class="blabel"><span x-text="b.label"></span><small x-text="slotTimes(b)"></small></div>
+            <template x-for="r in shownRooms()" :key="r.id">
+              <button class="slot" :class="at(ymd(date),r.id,b.slot) ? 'busy'+(at(ymd(date),r.id,b.slot).user_id===me.id?' mine':'') : ''"
+                :style="at(ymd(date),r.id,b.slot) ? 'background:'+user(at(ymd(date),r.id,b.slot).user_id).color : ''"
+                @click="tapSlot(ymd(date),r.id,b.slot)"
+                :aria-label="r.name+' '+b.label+(at(ymd(date),r.id,b.slot)?' bezet door '+user(at(ymd(date),r.id,b.slot).user_id).full_name:' vrij')">
+                <template x-if="at(ymd(date),r.id,b.slot)">
+                  <div><b x-text="shownRooms().length>1 ? first(at(ymd(date),r.id,b.slot).user_id) : user(at(ymd(date),r.id,b.slot).user_id).full_name"></b><br>
+                  <span x-text="at(ymd(date),r.id,b.slot).start+' – '+at(ymd(date),r.id,b.slot).end"></span><br>
+                  <span x-text="at(ymd(date),r.id,b.slot).note"></span></div>
+                </template>
+                <template x-if="!at(ymd(date),r.id,b.slot)"><div><span class="plus">+</span><br>Vrij</div></template>
+              </button>
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- week view -->
+    <div x-show="view==='week'" :style="'--n:'+blocks.length">
+      <div class="whead" style="margin-top:14px"><span></span><template x-for="b in blocks" :key="b.slot"><span x-text="b.label"></span></template></div>
+      <div class="wk">
+        <template x-for="d in weekDays()" :key="ymd(d)">
+          <div class="wday" :class="isToday(d)&&'today'">
+            <button class="d" @click="date=d;setView('dag')" :aria-label="fmt(d,{weekday:'long',day:'numeric',month:'long'})"><small x-text="fmt(d,{weekday:'short'})"></small><span x-text="d.getDate()"></span></button>
+            <template x-for="b in blocks" :key="b.slot">
+              <button class="wcell" :class="room&&'big'" @click="room ? tapSlot(ymd(d),room,b.slot) : (date=d,setView('dag'))" :aria-label="fmt(d,{weekday:'long'})+' '+b.label">
+                <template x-for="r in shownRooms()" :key="r.id">
+                  <i :class="!at(ymd(d),r.id,b.slot)&&'e'" :style="at(ymd(d),r.id,b.slot)?'background:'+user(at(ymd(d),r.id,b.slot).user_id).color:''"
+                     x-text="at(ymd(d),r.id,b.slot) ? user(at(ymd(d),r.id,b.slot).user_id).initials : (room?'+':r.name.replace(/\D/g,'')||r.name[0])"></i>
+                </template>
+              </button>
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <div class="legend"><template x-for="u in users" :key="u.id"><span><i :style="'background:'+u.color"></i><span x-text="u.full_name"></span></span></template></div>
+  </section>
+
+  <!-- ============ AANMELDINGEN ============ -->
+  <section x-show="tab==='aanmeldingen'">
+    <div class="chips" role="group" aria-label="Lijst">
+      <button class="chip" :aria-pressed="rscope==='mine'" @click="setScope('mine')">Mijn<span class="n" x-show="counts.mine_new" x-text="counts.mine_new"></span></button>
+      <button class="chip" :aria-pressed="rscope==='open'" @click="setScope('open')">Alle<span class="n" x-show="counts.open" x-text="counts.open"></span></button>
+    </div>
+    <p class="hint" style="margin:10px 2px 0" x-text="rscope==='open' ? 'Nog niet toegewezen. Zodra iemand een aanmelding overneemt, ziet enkel die persoon ze nog.' : 'Aanmeldingen die aan jou zijn toegewezen.'"></p>
+    <div class="list">
+      <template x-for="q in reqList" :key="q.id">
+        <button class="rq" :class="(q.status==='nieuw'||q.status==='toegewezen')&&'new'" @click="openReq(q)">
+          <div class="t"><b x-text="q.full_name"></b><span class="tag" :class="(q.status==='nieuw'||q.status==='toegewezen')&&'new'" x-text="STATUS[q.status]"></span></div>
+          <div class="t"><span class="tag src" x-text="q.source"></span><span class="tag" x-show="q.language" x-text="LANG[q.language]||q.language"></span></div>
+          <p x-text="q.message"></p>
+          <div class="m">
+            <template x-if="q.preferred_user_id"><span>Voorkeur: <span x-text="first(q.preferred_user_id)"></span></span></template>
+            <span class="r" x-text="ago(q.created_at)+' geleden'"></span>
+          </div>
+        </button>
+      </template>
+      <div class="empty" x-show="!reqList.length" x-text="rscope==='open' ? 'Geen openstaande aanmeldingen.' : 'Je hebt geen aanmeldingen.'"></div>
+    </div>
+  </section>
+
+  <!-- ============ CHAT ============ -->
+  <section x-show="tab==='chat'">
+    <div x-show="!thread">
+      <div class="list" style="margin-top:0">
+        <template x-for="t in threads" :key="t.id">
+          <button class="th" @click="openThread(t)">
+            <span class="ic" x-text="t.title[0]"></span>
+            <span class="tx"><b x-text="t.title"></b><span x-text="lastLine(t)"></span></span>
+            <span class="badge" x-show="t.unread" x-text="t.unread"></span>
+          </button>
+        </template>
+        <div class="empty" x-show="!threads.length">Nog geen gesprekken.</div>
+      </div>
+      <button class="btn fab" @click="nt={title:'',email_notify:true};sheet='newthread'">+ Nieuw gesprek</button>
+    </div>
+    <template x-if="thread">
+      <div>
+        <div class="msgs">
+          <template x-for="m in msgs" :key="m.id">
+            <div class="msg" :class="m.user_id===me.id&&'mine'">
+              <span class="who" x-show="m.user_id!==me.id" x-text="user(m.user_id).full_name"></span>
+              <div class="bub"><span x-text="m.body"></span><template x-if="m.image_url"><a :href="m.image_url" target="_blank" rel="noopener"><img :src="m.image_url" alt="Gedeelde foto" loading="lazy"></a></template></div>
+              <small x-text="time(m.created_at)"></small>
+            </div>
+          </template>
+          <div class="empty" x-show="!msgs.length">Nog geen berichten. Schrijf het eerste.</div>
+        </div>
+        <div class="prev" x-show="imgUrl"><img :src="imgUrl" alt="Voorbeeld"><button class="chip" @click="clearImg()">Verwijder</button></div>
+        <form class="composer" @submit.prevent="send()">
+          <label class="ibtn" aria-label="Foto toevoegen"><input type="file" accept="image/*" hidden @change="pick($event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-7 8"/></svg></label>
+          <textarea id="draft" class="in" rows="1" x-model="draft" placeholder="Bericht…" @input="grow($el)" @keydown.enter="if(!$event.shiftKey && !('ontouchstart' in window)){$event.preventDefault();send()}"></textarea>
+          <button class="ibtn send" :disabled="sending" aria-label="Versturen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg></button>
+        </form>
+      </div>
+    </template>
+  </section>
+  </main>
+
+  <!-- ============ TAB BAR ============ -->
+  <nav class="tabs" aria-label="Hoofdmenu">
+    <button :aria-current="tab==='agenda'&&'page'" @click="go('agenda')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Agenda</button>
+    <button :aria-current="tab==='aanmeldingen'&&'page'" @click="go('aanmeldingen')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>Aanmeldingen<span class="badge" x-show="counts.open+counts.mine_new" x-text="counts.open+counts.mine_new"></span></button>
+    <button :aria-current="tab==='chat'&&'page'" @click="go('chat')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/></svg>Chat<span class="badge" x-show="counts.unread" x-text="counts.unread"></span></button>
+  </nav>
+
+  <!-- ============ SHEETS ============ -->
+  <div class="ov" x-show="sheet" x-cloak @click.self="if(!(pw&&pw.forced&&sheet==='password'))sheet=null" @keydown.escape.window="if(!(pw&&pw.forced))sheet=null">
+  <div class="sh" role="dialog" aria-modal="true">
+    <div class="grab"></div>
+
+    <!-- reserve -->
+    <template x-if="sheet==='book' && bf">
+      <div style="display:grid;gap:14px">
+        <h3>Kamer reserveren</h3>
+        <dl class="kv"><dt>Dag</dt><dd x-text="dlong(bf.date)"></dd><dt>Blok</dt><dd x-text="blk(bf.slot).label"></dd></dl>
+        <div class="f" style="display:grid;gap:6px;font-weight:700;font-size:14px">Uren
+          <div class="opts" role="group" aria-label="Uren">
+            <template x-for="(o,i) in blk(bf.slot).options" :key="i"><button type="button" class="opt" :aria-pressed="bf.opt===i" @click="bf.opt=i" x-text="o.start+' – '+o.end"></button></template>
+          </div>
+        </div>
+        <label class="f">Kamer<select class="in" x-model.number="bf.room_id"><template x-for="r in rooms" :key="r.id"><option :value="r.id" :disabled="!!at(bf.date,r.id,bf.slot)" :selected="r.id===bf.room_id" x-text="r.name+(at(bf.date,r.id,bf.slot)?' (bezet)':'')"></option></template></select></label>
+        <label class="f" x-show="me.role==='admin'">Voor<select class="in" x-model.number="bf.user_id"><template x-for="u in users" :key="u.id"><option :value="u.id" :selected="u.id===bf.user_id" x-text="u.full_name"></option></template></select></label>
+        <label class="f">Notitie (optioneel, geen cliëntnamen)<input class="in" x-model="bf.note" maxlength="160" placeholder="Bijv. intakes, supervisie"></label>
+        <label class="f">Herhalen<select class="in" x-model.number="bf.repeat_weeks"><option value="1">Niet herhalen</option><option value="4">Elke week, 4 weken</option><option value="8">Elke week, 8 weken</option><option value="12">Elke week, 12 weken</option><option value="26">Elke week, 6 maanden</option></select></label>
+        <button class="btn" @click="saveBooking()" :disabled="busy">Reserveren</button>
+      </div>
+    </template>
+
+    <!-- booking detail -->
+    <template x-if="sheet==='booking' && cb">
+      <div style="display:grid;gap:14px">
+        <div style="display:flex;gap:12px;align-items:center"><span class="av" :style="'background:'+user(cb.user_id).color" x-text="user(cb.user_id).initials"></span><h3 x-text="user(cb.user_id).full_name"></h3></div>
+        <dl class="kv"><dt>Dag</dt><dd x-text="dlong(cb.date)"></dd><dt>Uren</dt><dd x-text="cb.start+' – '+cb.end"></dd><dt>Kamer</dt><dd x-text="(rooms.find(r=>r.id===cb.room_id)||{}).name"></dd><dt>Notitie</dt><dd x-text="cb.note||'–'"></dd><template x-if="cb.series_id"><dt>Reeks</dt></template><template x-if="cb.series_id"><dd>Wekelijks herhaald</dd></template></dl>
+        <template x-if="canCancel(cb)"><div style="display:grid;gap:10px">
+          <button class="btn warn" @click="cancelBooking(false)" :disabled="busy">Deze reservatie annuleren</button>
+          <button class="btn warn" x-show="cb.series_id" @click="cancelBooking(true)" :disabled="busy">Hele reeks vanaf deze dag annuleren</button>
+        </div></template>
+        <button class="btn ghost" @click="sheet=null">Sluiten</button>
+      </div>
+    </template>
+
+    <!-- request detail -->
+    <template x-if="sheet==='req' && cur">
+      <div style="display:grid;gap:14px">
+        <h3 x-text="cur.full_name"></h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag src" x-text="cur.source"></span><span class="tag" x-show="cur.language" x-text="LANG[cur.language]||cur.language"></span><span class="tag" x-text="ago(cur.created_at)+' geleden'"></span><span class="tag" :class="cur.status==='nieuw'&&'new'" x-text="STATUS[cur.status]"></span></div>
+        <dl class="kv">
+          <dt>Gsm</dt><dd><a :href="'tel:'+(cur.phone||'').replace(/\s/g,'')" x-text="cur.phone||'–'"></a></dd>
+          <dt>E-mail</dt><dd><a :href="'mailto:'+cur.email" x-show="cur.email" x-text="cur.email"></a><span x-show="!cur.email">–</span></dd>
+          <dt>Voorkeur</dt><dd x-text="cur.preferred_user_id ? user(cur.preferred_user_id).full_name : 'Geen'"></dd>
+        </dl>
+        <div class="msgbox" x-text="cur.message"></div>
+        <!-- unassigned -->
+        <template x-if="!cur.assigned_to"><div style="display:grid;gap:12px">
+          <button class="btn" @click="take()" :disabled="busy">Ik neem deze aanmelding over</button>
+          <template x-if="me.role==='admin'"><div style="display:grid;gap:10px">
+            <div class="sec">Toewijzen aan een collega</div>
+            <div class="row2"><select class="in" x-model="assignTo"><option value="">Kies…</option><template x-for="u in users" :key="u.id"><option :value="u.id" x-text="u.full_name"></option></template></select>
+            <button class="btn line" @click="assign()" :disabled="!assignTo || busy">Toewijzen</button></div>
+          </div></template>
+        </div></template>
+        <!-- mine -->
+        <template x-if="cur.assigned_to===me.id"><div style="display:grid;gap:12px">
+          <div class="sec">Status</div>
+          <div class="opts">
+            <template x-for="s in ['gecontacteerd','ingepland','afgesloten']" :key="s"><button class="opt" :aria-pressed="cur.status===s" @click="setStatus(s)" x-text="STATUS[s]"></button></template>
+          </div>
+          <button class="btn ghost" @click="release()" :disabled="busy">Terugzetten naar Alle</button>
+        </div></template>
+        <button class="btn ghost" @click="sheet=null">Sluiten</button>
+      </div>
+    </template>
+
+    <!-- new thread -->
+    <template x-if="sheet==='newthread' && nt">
+      <form style="display:grid;gap:14px" @submit.prevent="createThread()">
+        <h3>Nieuw gesprek</h3>
+        <label class="f">Onderwerp<input class="in" x-model="nt.title" maxlength="120" placeholder="Bijv. Planning februari" required></label>
+        <label class="sw"><span>E-mail bij nieuwe berichten<small>Collega's krijgen naast de pushmelding ook een e-mail</small></span><input type="checkbox" x-model="nt.email_notify"></label>
+        <button class="btn">Aanmaken</button>
+      </form>
+    </template>
+
+    <!-- settings -->
+    <template x-if="sheet==='settings'">
+      <div style="display:grid;gap:14px">
+        <div style="display:flex;gap:12px;align-items:center"><span class="av" :style="'background:'+me.color" x-text="me.initials"></span><div><h3 x-text="me.full_name"></h3><span class="hint" x-text="(me.role==='admin'?'Beheerder':'Lid')+' · '+me.username"></span></div></div>
+
+        <div class="sec">Meldingen</div>
+        <label class="sw"><span>Pushmeldingen op dit toestel<small>Nieuwe aanmeldingen en chatberichten</small></span><input type="checkbox" x-model="prefs.push_enabled" @change="togglePush()"></label>
+        <label class="sw"><span>E-mail bij nieuwe chatberichten</span><input type="checkbox" x-model="prefs.email_chat" @change="savePrefs()"></label>
+        <label class="sw"><span>E-mail bij een aanmelding voor mij</span><input type="checkbox" x-model="prefs.email_request" @change="savePrefs()"></label>
+
+        <div class="sec">Agenda synchroniseren</div>
+        <div class="code" x-text="icalUrl||'…'"></div>
+        <button class="btn ghost" @click="copy(icalUrl)" :disabled="!icalUrl">Link kopiëren</button>
+        <p class="hint" style="margin:0">iPhone: Instellingen › Agenda › Accounts › Voeg account toe › Andere › Voeg agenda-abonnement toe. Google Agenda (computer): Andere agenda's › Via URL. Je ziet enkel je eigen reservaties, alleen-lezen.</p>
+
+        <div class="sec">App</div>
+        <button class="btn line" x-show="installEvt" @click="install()">App installeren</button>
+        <p class="hint" style="margin:0" x-show="isIOS && !isStandalone">iPhone: tik op Deel en dan <b>Zet op beginscherm</b>. Daarna kan je ook pushmeldingen aanzetten.</p>
+        <p class="hint" style="margin:0" x-show="isStandalone">De app staat op je beginscherm.</p>
+        <button class="btn ghost" @click="pw={old:'',n1:'',n2:'',forced:false};sheet='password'">Wachtwoord wijzigen</button>
+
+        <template x-if="me.role==='admin'"><div style="display:grid;gap:10px">
+          <div class="sec">Gebruikers (beheer)</div>
+          <div class="ulist">
+            <template x-for="u in adminList" :key="u.id">
+              <div class="urow">
+                <span class="av s" :style="'background:'+u.color" x-text="u.initials"></span>
+                <span class="tx"><span x-text="u.full_name"></span><small x-text="u.username+(u.active?'':' · uitgeschakeld')"></small></span>
+                <select class="in" :disabled="u.id===me.id" @change="patchUser(u,{role:$event.target.value})" :aria-label="'Rol van '+u.full_name">
+                  <option value="member" :selected="u.role==='member'">Lid</option><option value="admin" :selected="u.role==='admin'">Beheerder</option>
+                </select>
+                <button class="chip" x-show="u.id!==me.id" @click="rp={user:u,password:''};sheet='resetpw'" :aria-label="'Beheer '+u.full_name">Beheer</button>
+              </div>
+            </template>
+          </div>
+          <button class="btn line" @click="newUser()">+ Nieuwe gebruiker</button>
+        </div></template>
+
+        <button class="btn warn" @click="logout()">Uitloggen</button>
+      </div>
+    </template>
+
+    <!-- password -->
+    <template x-if="sheet==='password' && pw">
+      <form style="display:grid;gap:14px" @submit.prevent="changePw()">
+        <h3 x-text="pw.forced ? 'Kies je eigen wachtwoord' : 'Wachtwoord wijzigen'"></h3>
+        <p class="hint" style="margin:0" x-show="pw.forced">Je bent ingelogd met een tijdelijk wachtwoord. Kies nu een eigen wachtwoord van minstens 10 tekens.</p>
+        <label class="f">Huidig wachtwoord<input class="in" type="password" x-model="pw.old" autocomplete="current-password" required></label>
+        <label class="f">Nieuw wachtwoord<input class="in" type="password" x-model="pw.n1" autocomplete="new-password" minlength="10" required></label>
+        <label class="f">Herhaal nieuw wachtwoord<input class="in" type="password" x-model="pw.n2" autocomplete="new-password" minlength="10" required></label>
+        <button class="btn">Opslaan</button>
+      </form>
+    </template>
+
+    <!-- manage user (admin) -->
+    <template x-if="sheet==='resetpw' && rp">
+      <form style="display:grid;gap:14px" @submit.prevent="resetPw()">
+        <h3 x-text="rp.user.full_name"></h3>
+        <label class="f">Nieuw tijdelijk wachtwoord<input class="in" x-model="rp.password" minlength="10" autocomplete="off" required></label>
+        <p class="hint" style="margin:0">Bij de volgende login moet de persoon een eigen wachtwoord kiezen. Alle toestellen worden afgemeld.</p>
+        <button class="btn">Wachtwoord resetten</button>
+        <button type="button" class="btn warn" x-show="rp.user.active" @click="patchUser(rp.user,{active:false});sheet='settings';openSettings()">Account uitschakelen</button>
+        <button type="button" class="btn line" x-show="!rp.user.active" @click="patchUser(rp.user,{active:true});sheet='settings';openSettings()">Account opnieuw inschakelen</button>
+        <button type="button" class="btn ghost" @click="openSettings()">Terug</button>
+      </form>
+    </template>
+
+    <!-- new user -->
+    <template x-if="sheet==='newuser' && nu">
+      <form style="display:grid;gap:14px" @submit.prevent="createUser()">
+        <h3>Nieuwe gebruiker</h3>
+        <label class="f">Volledige naam<input class="in" x-model="nu.full_name" required></label>
+        <label class="f">Gebruikersnaam<input class="in" x-model="nu.username" autocapitalize="none" spellcheck="false" placeholder="bijv. esra" required></label>
+        <label class="f">E-mail (voor meldingen)<input class="in" type="email" x-model="nu.email"></label>
+        <label class="f">Tijdelijk wachtwoord<input class="in" x-model="nu.password" minlength="10" required></label>
+        <div class="row2">
+          <label class="f">Rol<select class="in" x-model="nu.role"><option value="member">Lid</option><option value="admin">Beheerder</option></select></label>
+          <label class="f">Kleur<input class="in" type="color" x-model="nu.color" style="padding:4px"></label>
+        </div>
+        <p class="hint" style="margin:0">Bij de eerste login moet de persoon een eigen wachtwoord kiezen.</p>
+        <button class="btn">Toevoegen</button>
+      </form>
+    </template>
+  </div>
+  </div>
+</div>
+</template>
+
+<div class="toast" x-show="toast" x-cloak x-transition.opacity x-text="toast" role="status"></div>
+
+<script src="js/api.js?v={{V}}"></script>
+<script defer src="js/app.js?v={{V}}"></script>
+<script defer src="vendor/alpine.min.js"></script>
+</body>
+</html>

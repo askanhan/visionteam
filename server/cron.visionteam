@@ -1,0 +1,6 @@
+# Installed by scripts/server-init.sh as /etc/cron.d/visionteam
+SHELL=/bin/bash
+# expired sessions, old login attempts, GDPR retention of closed aanmeldingen
+15 3 * * * www-data cd /opt/visionteam/api && VISIONTEAM_ENV=/etc/visionteam/visionteam.env /opt/visionteam/venv/bin/python -m app.cli cleanup 2>&1 | logger -t visionteam
+# nightly database + uploads backup, 14 days kept
+40 3 * * * root /opt/visionteam/scripts/backup.sh 2>&1 | logger -t visionteam-backup
